@@ -2,6 +2,8 @@ import { renderToStaticMarkup } from "react-dom/server"
 import { describe, expect, it } from "vitest"
 import { App } from "./App"
 import { Markdown } from "./Markdown"
+import { NewConversation, sessionLabel } from "./NewConversation"
+import { agentActivity, briefing, draftMessage, hasEcho, type Message } from "./workspace"
 import { inboxItems } from "./store"
 import { roomId, dmId, seedState, type State } from "./data"
 import { canRead, convById, draftOf, nextAction, reduce, replyOf, visibleConvs, type Action } from "./store"
@@ -10,6 +12,62 @@ const run = (s: State, ...as: Action[]) => as.reduce(reduce, s)
 const at = "10:00"
 const room = roomId("checkout")
 const type = (s: State, convId: string, text: string) => reduce(s, { type: "draft", convId, text })
+
+describe("live delivery", () => {
+  it("quotes only the selected passage and keeps every line inside the quote", () => {
+    const quote = { author: "Dex", text: "first line\r\n\r\nsecond line" }
+    expect(draftMessage({ text: "Why?", quote })).toBe("> Dex:\n> first line\n> \n> second line\n\nWhy?")
+    expect(draftMessage({ text: "Why?" })).toBe("Why?")
+  })
+  const message: Message = { id: "first", kind: "cross_agent_message", author: "Atelier", text: "Hello", open: false }
+  it("replaces a pending row only when a fresh forwarded copy arrives", () => {
+    const outgoing = { previous: new Set(["first"]), text: " Hello\n", accepted: false }
+    expect(hasEcho([message, { ...message, id: "reply", kind: "agent_message" }], outgoing)).toBe(false)
+    expect(hasEcho([{ ...message, id: "other", text: "Hello…" }], outgoing)).toBe(false)
+    expect(hasEcho([message, { ...message, id: "second" }], outgoing)).toBe(true)
+    const prefix = "a".repeat(16383)
+    expect(hasEcho([{ ...message, id: "long", text: prefix + "…" }], { ...outgoing, text: prefix + "😀" })).toBe(true)
+  })
+
+  it("shows thinking only during a turn and writing while the reply streams", () => {
+    const streaming: Message = { ...message, kind: "agent_message", open: true }
+    expect(agentActivity({ running: null, messages: [] })).toBe("")
+    expect(agentActivity({ running: true, messages: [message] })).toBe("Thinking…")
+    expect(agentActivity({ running: true, messages: [streaming] })).toBe("Writing…")
+    expect(agentActivity({ running: true, messages: [streaming, { ...message, kind: "tool_call" }] })).toBe("Thinking…")
+    expect(agentActivity({ running: false, messages: [streaming] })).toBe("")
+  })
+})
+
+describe("chat profiles", () => {
+  it("starts an agent session in the chat composer without a title or dialog", () => {
+    const specialist = { personal: true, id: "a", name: "Dex", role: "Engineer", version: 2, instructions: "Review", template: "root" }
+    const html = renderToStaticMarkup(<NewConversation scope="fixture" specialist={specialist}
+      setBusy={() => {}} close={() => {}} created={() => { throw new Error("created before send") }} />)
+    expect(html).toContain("Message Dex…")
+    expect(html).toContain("No repository")
+    expect(html).not.toContain("<dialog")
+    expect(html).not.toContain("Title<input")
+    expect(html).toContain(">Send</button>")
+    expect(sessionLabel("  Review\n  checkout  ")).toBe("Review checkout")
+    expect(sessionLabel(" ".repeat(3))).toBe("")
+    expect(sessionLabel("x".repeat(70))).toBe("x".repeat(59) + "…")
+  })
+
+  it("labels the approved version and keeps the original request verbatim", () => {
+    const dex = { personal: true, id: "dex", name: "Dex", role: "Engineer", version: 3, instructions: "Review first.", template: "private-id" }
+    const prompt = "Check this:\n  x = 1\n"
+    expect(briefing(dex, prompt)).toBe(`Atelier · AGENT.md v3\nDex · Engineer\n\nReview first.\n\n---\nOriginal request:\n${prompt}`)
+  })
+
+  it("offers a profile on agent avatars without opening a separate management screen", () => {
+    const html = renderToStaticMarkup(<App />)
+    expect(html).toContain('aria-label="View Dex profile"')
+    expect(html).not.toContain('aria-label="View Angel profile"')
+    expect(html).not.toContain("Try agent memory")
+    expect(html).not.toContain('id="profile-name"')
+  })
+})
 
 describe("privacy", () => {
   it("keeps direct messages private to the sender and recipient", () => {

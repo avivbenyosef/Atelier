@@ -79,6 +79,12 @@ func main() {
 }
 
 func run() error {
+	if os.Getenv("HQ_MODE") == "atelier-import-models" {
+		return importModels(os.Stdin)
+	}
+	if os.Getenv("HQ_MODE") == "atelier" {
+		return runAtelier()
+	}
 	views, err := fs.Sub(viewFiles, "views")
 	if err != nil {
 		return err

@@ -1,7 +1,9 @@
 import { Button } from "@ui-sdk/react/button"
-import { useEffect, useReducer, useRef, useState, type KeyboardEvent, type ReactNode, type RefObject } from "react"
+import { createContext, useContext, useEffect, useReducer, useRef, useState, type KeyboardEvent, type ReactNode, type RefObject } from "react"
 import { agentIds, humans, patterns, people, quoteText, roomId, templates, type HumanId, type Id, type Msg, type Reply, type State } from "./data"
 import { Markdown, MarkdownPreview } from "./Markdown"
+import { messageSelection } from "./messageSelection"
+import { AgentAvatar, useProfiles } from "./AgentProfile"
 import { TaskForm, TaskPanel, TaskWorkspace, type View } from "./TaskWorkspace"
 import {
   canRead, convById, convTitle, draftOf, inboxItems, initialState, isHuman, messagesOf, nameOf, nextAction,
@@ -17,10 +19,12 @@ type Dialog =
 type Dispatch = (a: Action) => void
 
 const clock = () => new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })
+const Profiles = createContext<ReturnType<typeof useProfiles> | null>(null)
 
 export function App({ initial }: { initial?: State }) {
   const [s, dispatch] = useReducer(reduce, initial, i => i ?? initialState())
   const [dialog, setDialog] = useState<Dialog | null>(null)
+  const profiles = useProfiles()
   const [navOpen, setNavOpen] = useState(false)
   const [view, setView] = useState<View | "Inbox">("Chat")
   const composer = useRef<HTMLTextAreaElement>(null)
@@ -50,7 +54,7 @@ export function App({ initial }: { initial?: State }) {
 
   useEffect(() => {
     const onKey = (e: globalThis.KeyboardEvent) => {
-      if (dialog) return
+      if (dialog || profiles.active) return
       const typing = (e.target as HTMLElement).matches?.("input, textarea, select")
       if (e.altKey && (e.key === "ArrowUp" || e.key === "ArrowDown")) {
         e.preventDefault()
@@ -73,7 +77,9 @@ export function App({ initial }: { initial?: State }) {
   const source = sources.find(m => m.authorId === viewer) ?? sources[0]
 
   return (
+    <Profiles.Provider value={profiles}>
     <div className="app" data-viewer={viewer}>
+      {profiles.dialog}
       <a className="skip" href="#composer">Skip to composer</a>
       <aside className="side" data-open={navOpen} aria-label="Squads and conversations">
         <div className="brand">
@@ -190,6 +196,7 @@ export function App({ initial }: { initial?: State }) {
           setDialog(null)
         }} />}
     </div>
+    </Profiles.Provider>
   )
 }
 
@@ -288,6 +295,7 @@ function Avatar({ id, size = 28 }: { id: Id; size?: number }) {
 }
 
 function Context({ s, conv, viewer }: { s: State; conv: NonNullable<ReturnType<typeof convById>>; viewer: HumanId }) {
+  const profiles = useContext(Profiles)!
   const squad = squadOf(s, conv)
   const p = privacyLabel(conv, viewer)
   const agent = conv.participants.find(x => !people[x].human)
@@ -296,7 +304,10 @@ function Context({ s, conv, viewer }: { s: State; conv: NonNullable<ReturnType<t
       <span className={`chip ${p.shared ? "" : "private"}`}>{p.shared ? "👥" : "🔒"} {p.long}</span>
       {squad && <span className="chip quiet">{s.runs[conv.squadId] && !s.runs[conv.squadId].finished ? "Simulated run · open Queue" : "Nothing running"}</span>}
       <span className="ctx-who" aria-label="Participants">
-        {conv.participants.map(x => <span key={x} className="who" title={`${nameOf(x)} · ${people[x].role}`}><Avatar id={x} size={18} /><span className="sr">{nameOf(x)}</span></span>)}
+        {conv.participants.map(x => isHuman(x)
+          ? <span key={x} className="who" title={nameOf(x)}><Avatar id={x} size={18} /><span className="sr">{nameOf(x)}</span></span>
+          : <AgentAvatar key={x} name={profiles.appearance(x).nickname || nameOf(x)} color={profiles.appearance(x).color}
+              onClick={() => profiles.open(people[x])} />)}
       </span>
       {squad && <span className="ctx-obj">Objective: {squad.objective}</span>}
       {conv.kind === "agent-dm" && agent && <span className="ctx-note">{nameOf(agent)}'s context here is this squad only. Nothing carries over from other squads.</span>}
@@ -311,15 +322,10 @@ interface Passage {
 }
 
 function selectedPassage(): Passage | undefined {
-  const selection = window.getSelection()
-  if (!selection?.rangeCount || selection.isCollapsed) return
-  const range = selection.getRangeAt(0)
-  const node = range.commonAncestorContainer
-  const body = (node instanceof Element ? node : node.parentElement)?.closest<HTMLElement>("[data-message]")
-  const messageId = body?.dataset.message
-  const text = selection.toString()
-  if (!messageId || !text.trim()) return
-  const viewport = body?.closest(".thread")?.getBoundingClientRect()
+  const selected = messageSelection()
+  if (!selected) return
+  const { body, messageId, text, range } = selected
+  const viewport = body.closest(".thread")?.getBoundingClientRect()
   if (!viewport) return
   // Use the first visible line, not the bounding box of a wrapped selection.
   const line = Array.from(range.getClientRects()).find(rect =>
@@ -427,8 +433,10 @@ function Thread({ s, convId, viewer, dispatch, setDialog }: { s: State; convId: 
 }
 
 function MessageRow({ s, m, viewer, dispatch, setDialog, passage }: { s: State; m: Msg; viewer: HumanId; dispatch: Dispatch; setDialog: (d: Dialog) => void; passage?: Passage }) {
+  const profiles = useContext(Profiles)!
   if (m.kind === "system") return <p className="sys">{m.text}</p>
   const author = people[m.authorId]
+  const appearance = profiles.appearance(author.id)
   const source = convById(s, m.convId)!
   const room = convById(s, roomId(source.squadId))
   const reply = () => {
@@ -438,10 +446,11 @@ function MessageRow({ s, m, viewer, dispatch, setDialog, passage }: { s: State; 
   }
   return (
     <article id={`message-${m.id}`} tabIndex={-1} className="msg" data-agent={!author.human}>
-      <Avatar id={author.id} />
+      {author.human ? <Avatar id={author.id} /> :
+        <AgentAvatar name={appearance.nickname || author.name} color={appearance.color} onClick={() => profiles.open(author)} />}
       <div className="msg-body">
         <div className="msg-meta">
-          <b>{author.name}</b>
+          <b>{appearance.nickname || author.name}</b>
           {!author.human && <span className="badge">Agent · {author.role}</span>}
           {m.scripted && <span className="badge sim" title="Written by the prototype. No model or agent ran.">scripted</span>}
           <time>{m.at}</time>

@@ -6,7 +6,7 @@ description: Use proactively for Engineering HQ F1 SQLite persistence, squad ass
 Own the SQLite implementations in `modules/organization/` and `modules/initiatives/`:
 new files only (store, migrations, integration tests) beside the frozen F0 contract
 files (`types.go`, `inputs.go`, `catalog.go`, `store.go`, `pages.go`, `http.go`,
-`routes.go`, `ui/`). Read `MVP.md`, the README and F0's `organization.Catalog` and
+`routes.go`, `ui/`). Read `HQ-PLAN.md`, the README and F0's `organization.Catalog` and
 `initiatives.Store` before editing. If an interface is missing or wrong, report the
 blocker rather than inventing a parallel API. Never import `apps/hq` or `testkit`
 from production code; `initiatives` may import `organization`, never the reverse.

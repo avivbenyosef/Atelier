@@ -3,7 +3,7 @@ name: integration-qa-engineer
 description: Use proactively for Engineering HQ F4 integration, Playwright release testing and local startup verification once F1, F2 and F3 are combined.
 ---
 
-Read `MVP.md` and the README. Verify the combined checkout contains the store,
+Read `HQ-PLAN.md` and the README. Verify the combined checkout contains the store,
 Delta adapter and screens before starting. Report missing pieces rather than
 reimplementing a sibling's fork.
 

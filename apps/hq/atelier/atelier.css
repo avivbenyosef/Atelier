@@ -5,6 +5,15 @@
   --r: 10px; color-scheme: dark;
   font: 14px/1.5 ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
 }
+@media (prefers-color-scheme: light) {
+  :root {
+    color-scheme: light;
+    --bg: #f8faf9; --panel: #fff; --raise: #eef3f1; --line: #12251f15; --line2: #12251f30;
+    --text: #1c2824; --muted: #52645e; --faint: #677972;
+    --accent: #11664f; --accent-ink: white; --warn: #884e0b; --sel: #11664f12;
+  }
+  .profile-avatar[data-color="Mint"] { background: #d8efe6; }
+}
 * { box-sizing: border-box; }
 html, body, #root { height: 100%; margin: 0; }
 body { background: var(--bg); color: var(--text); }
@@ -65,6 +74,18 @@ kbd { font: 11px ui-monospace, monospace; border: 1px solid var(--line2); border
 .main { display: flex; flex-direction: column; min-width: 0; min-height: 0; }
 .banner { padding: 5px 16px; font-size: 12px; color: var(--warn); background: rgba(230,194,122,.07); border-bottom: 1px solid var(--line); }
 .banner b { margin-right: 4px; }
+.profile-avatar { display: inline-grid; place-items: center; flex: none; width: 32px; height: 32px; padding: 0; border-radius: 10px; font-weight: 650; color: var(--accent); background: #19352f; border: 1px solid var(--line2); }
+.profile-avatar[data-color="Sky"] { background: #20344c; color: #aed6ff; }
+.profile-avatar[data-color="Lilac"] { background: #35274d; color: #d7bcff; }
+.profile-avatar[data-color="Amber"] { background: #48351c; color: #ffe2aa; }
+button.profile-avatar:hover, .profile-avatar[aria-pressed=true] { border-color: currentColor; }
+.ctx-who .profile-avatar { width: 24px; height: 24px; border-radius: 7px; }
+.modal.profile { width: min(390px, calc(100vw - 24px)); overflow-wrap: anywhere; }
+.profile-heading, .profile-colors { display: flex; align-items: center; gap: 12px; }
+.profile-heading .profile-avatar { width: 50px; height: 50px; font-size: 20px; border-radius: 15px; }
+.profile-heading .btn { margin-left: auto; }
+.profile dl { margin: 4px 0; gap: 12px 20px; }
+.profile input { min-width: 0; }
 .head { display: flex; gap: 10px; align-items: flex-start; padding: 14px 24px 12px; border-bottom: 1px solid var(--line); }
 .head h1 { margin: 0 0 8px; font-size: 16px; font-weight: 600; }
 .head-title > .btn { margin-top: 9px; font-size: 12px; }
@@ -96,6 +117,9 @@ kbd { font: 11px ui-monospace, monospace; border: 1px solid var(--line2); border
 .markdown code, .markdown pre { font: 13px/1.5 ui-monospace, monospace; background: var(--bg); border-radius: 5px; padding: 2px 5px; }
 .markdown pre, .markdown table { display: block; overflow: auto; padding: 10px; }
 .markdown pre code { padding: 0; }
+.mermaid-layout { position: fixed; left: -100000px; top: 0; visibility: hidden; pointer-events: none; }
+.markdown .mermaid-diagram { display: block; width: 100%; max-height: 70vh; object-fit: contain; margin: .75em auto; }
+.markdown .diagram-error { color: var(--warn); font-size: 13px; }
 .markdown :is(td,th) { padding: 3px 8px; border: 1px solid var(--line2); }
 .modal textarea { width: 100%; resize: vertical; background: var(--bg); border: 1px solid var(--line2); border-radius: 8px; padding: 9px; }
 .inbox-button, .inbox-item { display: flex; justify-content: space-between; text-align: left; }

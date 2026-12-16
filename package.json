@@ -5,6 +5,8 @@
   "scripts": {
     "build": "tsc --noEmit && vite build",
     "atelier": "vite --config apps/hq/atelier/vite.config.ts",
+    "atelier:live": "vite build --config apps/hq/atelier/vite.config.ts --mode live && cd apps/hq && HQ_MODE=atelier go run .",
+    "atelier:models": "cd apps/hq && HQ_MODE=atelier-import-models go run .",
     "demo": "node scripts/demo.mjs",
     "check:contracts": "go test -count=1 engineering.local/packages/... engineering.local/modules/organization/... engineering.local/modules/initiatives/... engineering.local/apps/hq/internal/app && tsc -p packages/testkit/ts/tsconfig.json",
     "test:go": "node scripts/go-modules.mjs test -count=1 && node scripts/go-modules.mjs vet",
@@ -16,10 +18,13 @@
   },
   "dependencies": {
     "@inertiajs/react": "3.11.0",
+    "@radix-ui/react-icons": "^1.3.2",
     "@ui-sdk/react": "0.1.0-beta.25",
+    "mermaid": "^11.17.2",
     "react": "^19.2.0",
     "react-dom": "^19.2.0",
     "react-markdown": "^10.1.0",
+    "rehype-highlight": "^7.0.2",
     "remark-gfm": "^4.0.1"
   },
   "devDependencies": {
