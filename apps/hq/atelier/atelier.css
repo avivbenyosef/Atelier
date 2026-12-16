@@ -65,6 +65,18 @@ kbd { font: 11px ui-monospace, monospace; border: 1px solid var(--line2); border
 .main { display: flex; flex-direction: column; min-width: 0; min-height: 0; }
 .banner { padding: 5px 16px; font-size: 12px; color: var(--warn); background: rgba(230,194,122,.07); border-bottom: 1px solid var(--line); }
 .banner b { margin-right: 4px; }
+.profile-avatar { display: inline-grid; place-items: center; flex: none; width: 32px; height: 32px; padding: 0; border-radius: 10px; font-weight: 650; color: var(--accent); background: #19352f; border: 1px solid var(--line2); }
+.profile-avatar[data-color="Sky"] { background: #20344c; color: #aed6ff; }
+.profile-avatar[data-color="Lilac"] { background: #35274d; color: #d7bcff; }
+.profile-avatar[data-color="Amber"] { background: #48351c; color: #ffe2aa; }
+button.profile-avatar:hover, .profile-avatar[aria-pressed=true] { border-color: currentColor; }
+.ctx-who .profile-avatar { width: 24px; height: 24px; border-radius: 7px; }
+.modal.profile { width: min(390px, calc(100vw - 24px)); overflow-wrap: anywhere; }
+.profile-heading, .profile-colors { display: flex; align-items: center; gap: 12px; }
+.profile-heading .profile-avatar { width: 50px; height: 50px; font-size: 20px; border-radius: 15px; }
+.profile-heading .btn { margin-left: auto; }
+.profile dl { margin: 4px 0; gap: 12px 20px; }
+.profile input { min-width: 0; }
 .head { display: flex; gap: 10px; align-items: flex-start; padding: 14px 24px 12px; border-bottom: 1px solid var(--line); }
 .head h1 { margin: 0 0 8px; font-size: 16px; font-weight: 600; }
 .head-title > .btn { margin-top: 9px; font-size: 12px; }

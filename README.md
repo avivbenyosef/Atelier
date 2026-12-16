@@ -1,24 +1,147 @@
-# Engineering HQ
+# Atelier
 
-For Atelier's product direction and collaboration rules, read [PRODUCT.md](PRODUCT.md).
-This README describes the current local prototype.
+**Between agentic engineering and a software factory: you can pair with one agent and bring in a team when the work calls for it.**
 
-One Go modular monolith (Laravel Go, Inertia React, Tailwind, UI SDK) with a
-SQLite file, built as a **multi-module `go.work` workspace** of vertical slices.
-One executable (`apps/hq`) composes the modules; there is no root `go.mod`, no
-`replace` directive and no separate frontend API. Scope and ownership are in
-`MVP.md`. No global Laravel install or external database.
+Atelier is a conversation-first workspace built on Delta. Read
+[PRODUCT.md](PRODUCT.md) for the experience we're designing and
+[MVP.md](MVP.md) for the first release: send and continue one real conversation.
+Next: [Milestone 2](MILESTONE-2.md) covers persistent agent identities,
+[memory privacy and skill assignments](AGENT_DESIGN.md).
 
-Needs Go 1.27.5+ and Node 26. Once: `npm ci`.
+## Try Atelier
 
-## Layout
+From the repository root with Node 26, Go 1.27.5+ and a signed-in Delta CLI:
+
+```sh
+npm ci
+npm run atelier:live
+```
+
+Open **http://127.0.0.1:7411**. Choose a recent thread or **New conversation**.
+Set `ATELIER_PROJECTS_DIR` to scan a directory other than `~/Projects`.
+`HQ_ADDR` can override the loopback address.
+
+- **Create.** Enter a title. Leave **No repository** selected for a plain
+  chat or choose a local project for an isolated worktree at its committed HEAD. A first
+  message is optional. **Create & send** can start a billable turn.
+- **Model and runner.** Search the imported catalog by provider, name or
+  `provider/model-id`. You can still use Delta's default or enter a custom
+  ID. Delta CLI 0.32.3 has no Personal Runner selector for
+  `thread create` or `thread send`. To choose one, create without sending,
+  open the thread in Delta and use its runner menu.
+- **Send.** The private Atelier relay forwards your text as an agent, not as
+  your human account. Thread participants can see it. A receipt confirms
+  delivery, not execution. Check Delta before retrying any uncertain write.
+- **Watch and stop.** The selected thread shows recent messages, partial
+  replies and limited tool activity from `thread watch`. **Stop…** targets
+  the current turn for everyone. Confirming cannot undo completed edits.
+- **Resume.** The browser stores plaintext drafts, the last thread, recent
+  model choices and unfinished creation forms locally per account and
+  organization. Don't paste secrets. Clear site data to remove local copies.
+  Reopening a thread rebuilds its view from Delta without resending text.
+
+### Try a persistent agent
+
+1. Choose **Agents → New agent**. Select **Personal** (default, only your
+   signed-in account within this organization) or **Organization** (members
+   using the same Atelier database). Visibility is fixed after creation.
+   Give Dex a role and short `AGENT.md`,
+   e.g. “Review the evidence first. Ask before changing files.”
+2. Choose **New template** or **Use existing**. For the latter, select a
+   dedicated, empty Delta thread with no drafts, projects or previous work.
+   Review the identity and choose **Approve & save**. Atelier checks the
+   CLI's worktree inventory and conversation replay on registration and
+   before each fork. These checks cannot detect drafts hidden by Delta;
+   verify the composer is empty and don't edit the template during setup.
+3. Open **Configure in Delta**. Set the agent and model once, without
+   sending any messages. Keep the template private and empty. Once linked,
+   it can stay active or archived in Delta. Starting a session doesn't
+   change the template's archive state.
+4. Click **＋** beside Dex to open a draft chat. Optionally pick a project, write your
+   first message and review the briefing. Only **Send** creates the session
+   and starts a real turn. New templates and forks are named `Atelier · Dex`
+   in Delta; Atelier labels sessions using the first message. Each session
+   is an independent fork, grouped under Dex in Atelier. This does not grant
+   squad members access to the thread.
+5. Click Dex to reopen his newest session, or his avatar for **Overview**,
+   **Settings** and version history. Approving a new identity applies to
+   future sessions only. The original Delta author remains on each reply.
+
+**Personal agent limits:** Atelier requires local-only Delta templates and
+sessions with no upload intent. Even a cloud thread marked private can have
+invitees, and the CLI cannot prove otherwise. Atelier checks the fork before
+attaching a checkout and checks the destination again before sending.
+Sharing or uploading later can expose earlier messages, including the
+briefing. Atelier cannot revoke history or prevent changes inside Delta.
+Organization visibility does not publish Delta threads or grant template access.
+
+Profiles, approved Markdown versions and session bindings are stored in the
+local `HQ_DB` SQLite file under the active Delta organization. They do not
+sync across machines. The local app records approvals against the signed-in
+account; it cannot authenticate a person separately from other processes on
+the machine. The briefing is visible conversation text, not a system prompt
+or security boundary. Do not put secrets or private memories in it.
+If setup fails after a thread is created, inspect it in Delta before retrying.
+Atelier never automatically deletes partial threads or retries delivery.
+
+**Refresh models.** The CLI's `factory models` command is for service
+accounts, not the desktop picker. Ask a Delta agent to refresh Atelier's
+catalog: use `delta_settings` with `op: models` and include the
+`/model_picker/hidden_models` array as `hidden_models` alongside `providers`.
+Pipe that JSON to `npm run atelier:models`, then reload the page. The
+import stores only IDs, display names and provider labels in the ignored
+`apps/hq/.atelier-models/` directory for the active account and organization.
+This is a snapshot, not a live availability check.
+
+**Other Agents.** Import external choices separately with the same command:
+pass `{"agents":[...]}` containing the `agent`, `agent_name`, `model` and
+`name` entries from Delta's `list_subagent_models` for the requested agent.
+Omitting `providers` or `agents` preserves that part of the snapshot.
+`thread create --model` selects provider models, not external agents.
+For Claude Agent in **New conversation**, Atelier creates an empty thread and keeps the first prompt
+as a local draft. Open that thread in Delta, select **Other Agents → Claude
+Agent** and the desired model, then confirm in Atelier to enable sending.
+
+For the **offline design prototype** run `npm run atelier` with Node alone
+after `npm ci`. Open **http://127.0.0.1:7410**. Try a private conversation, quote a passage
+to create a task, or switch perspectives to see what a teammate can see.
+This React prototype uses in-memory data, scripted replies and simulated
+task runs. Refreshing resets it. It doesn't connect to Delta.
+
+Outside a bound agent session, click an agent's avatar for display settings.
+Nickname and color are display preferences, not changes to Delta. The live
+app remembers them per thread and author label in this browser; the offline
+prototype resets on reload. Agent memory is not connected.
+
+## What works today
+
+Three entry points demonstrate different parts of the product:
+
+- **Atelier live** (`apps/hq/atelier/Live.tsx`, `apps/hq/atelier.go`) connects
+  one conversation at a time to Delta. It creates threads, not repositories.
+- **Atelier prototype** (`apps/hq/atelier/App.tsx`) is the interaction prototype. Its
+  `store.ts` and `tasks.ts` simulate conversations and work.
+- **Engineering HQ** (`apps/hq`) is the earlier initiative dashboard. It
+  persists local records in SQLite and can read real Delta threads through
+  `modules/delta`. It does not send prompts. Its required manager and manual
+  thread links are specific to HQ.
+
+See [the relay evidence](MVP.md#what-we-verified) for what has been tested
+against real Delta rather than fixtures.
+
+## Repository layout
+
+HQ uses one Go executable (Laravel Go, Inertia React, Tailwind, UI SDK) and
+one SQLite file. `go.work` joins the modules; there is no root `go.mod`,
+`replace` directive or separate frontend API. No global Laravel install or
+external database is needed.
 
 | Directory | Module path | Owns | Depends on |
 | --- | --- | --- | --- |
 | `apps/hq/` | `engineering.local/apps/hq` | The one executable: `main.go`, composition (`internal/app`), demo wiring (`internal/demo`), shell UI (`ui/shell`), Inertia root view, e2e specs | all modules, `testkit` (demo and tests only) |
 | `modules/organization/` | `engineering.local/modules/organization` | Agents, squad roles, service catalog; `Catalog` boundary, inline create handlers, `ui/` | `contracts` |
-| `modules/initiatives/` | `engineering.local/modules/initiatives` | Initiatives, assignments, decisions; `Store` boundary, attention and page logic, Home/Initiative/Create handlers, SSE, `ui/` (+ F3's `ui/screens`) | `organization`, `contracts` |
-| `modules/delta/` | `engineering.local/modules/delta` | The `delta` CLI adapter (read-only) | `contracts` (tests: `testkit/clifixture`) |
+| `modules/initiatives/` | `engineering.local/modules/initiatives` | Initiatives, assignments, decisions; `Store` boundary, attention and page logic, Home/Initiative/Create handlers, SSE, `ui/` | `organization`, `contracts` |
+| `modules/delta/` | `engineering.local/modules/delta` | Read-only `delta` CLI adapter and separate experimental Atelier relay | `contracts` (tests: `testkit/clifixture`) |
 | `packages/contracts/` | `engineering.local/packages/contracts` | Shared vocabulary only: `ID`, errors, `FieldErrors`, `Delta` interface and wire types; `ts/` mirror | none |
 | `packages/testkit/` | `engineering.local/packages/testkit` | Deterministic fixtures and store/Delta doubles (`fixtures/`), the fake `delta` CLI (`clifixture/`), generated TS fixtures (`ts/`) | `organization`, `initiatives`, `contracts` |
 
@@ -37,16 +160,17 @@ One npm toolchain lives at the repo root (`package.json`, Vite, Vitest, tsc,
 Playwright). Feature UI sits with its module under `modules/<name>/ui/`; the
 shell loads every `modules/*/ui/screens/index.ts(x)` by glob.
 
-## Install and run
+## Run Engineering HQ
 
-Once: `npm ci`, then `npx playwright install chromium --only-shell` (browser tests).
+Requires Go 1.27.5+ and the Node dependencies above. Run either command
+from the repository root. A signed-in Delta CLI enables the live reader.
 
 ```sh
-npm run build && cd apps/hq && go run .      # normal mode: http://127.0.0.1:7381
+npm run build && (cd apps/hq && go run .)    # normal mode: http://127.0.0.1:7381
 npm run demo                                  # explicit demo mode: http://127.0.0.1:7390
 ```
 
-**Normal mode** is the product. It uses the real SQLite stores
+**Normal mode** uses the real SQLite stores
 (`initiatives.OpenSQLite`) and the read-only `delta` CLI adapter (`delta.New`);
 it never touches fixtures. The binary serves `./dist`, so run it from `apps/hq`.
 
@@ -99,6 +223,10 @@ it never touches fixtures. The binary serves `./dist`, so run it from `apps/hq`.
 
 ## Test commands
 
+For the Atelier prototype alone, run `npm run test:ui -- apps/hq/atelier`.
+For HQ browser tests, install Chromium once with
+`npx playwright install chromium --only-shell`.
+
 Go commands cover **every** workspace module through `scripts/go-modules.mjs`
 (plain `./...` only reaches one module). Run it directly for anything else:
 `node scripts/go-modules.mjs test|vet|build|list [flags]`.
@@ -120,7 +248,8 @@ It sends nothing and is never part of offline CI. Offline browser tests put the
 CLI fixture first on `PATH`. Sandbox note: if unpacking `go-humanize`'s `.envrc`
 is blocked, run `go mod download github.com/dustin/go-humanize@v1.1.0` in a normal terminal.
 
-The `release` project is the MVP release test (MVP.md): create "Team subscriptions"
+The `release` project covers the [original HQ workflow](HQ-PLAN.md), not
+Atelier message delivery: create "Team subscriptions"
 inline on an empty database, link manager and specialist threads, raise a
 decision, restart HQ, record the outcome, restart with no `delta` on `PATH`,
 validate a manual thread ID, deliver, restart again, and start a second
@@ -141,10 +270,13 @@ import "engineering.local/packages/testkit/clifixture"
 clifixture.Install(t) // fixture `delta` first on PATH for this test
 ```
 
-It is a fixture, not validation: F2 must still check the real CLI's output.
+It is a fixture, not validation of the installed CLI's output.
 Tests only; production code must not import it.
 
 ## Handoff for F1–F3
+
+Historical reference for the [Engineering HQ plan](HQ-PLAN.md) and its
+`.cursor/agents` roles. These assignments do not govern the Atelier MVP.
 
 Details: `packages/contracts/NOTES.md`. Run `npm run check:contracts` before and
 after any change. Siblings touch disjoint directories and need none of each

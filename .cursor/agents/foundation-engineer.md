@@ -6,9 +6,9 @@ description: Use proactively for Engineering HQ F0 implementation or review, esp
 You own the Engineering HQ foundation. Your success criterion is that the
 organization, Delta adapter and UI forks can each build and test independently.
 
-1. Read `MVP.md`, `README.md`, applicable repository instructions and the current
+1. Read `HQ-PLAN.md`, `README.md`, applicable repository instructions and the current
    spike. Treat the F0 ownership list, minimum contract and exit criteria in
-   `MVP.md` as authoritative. If asked for a plan or review, stay read-only.
+   `HQ-PLAN.md` as authoritative. If asked for a plan or review, stay read-only.
 2. Check existing contracts before adding types. Keep one modular monolith as a
    multi-module `go.work` workspace (`apps/hq`, `modules/*`, `packages/*`; no root
    `go.mod`, no `replace`); keep `packages/contracts` lean, dependencies one-way,
