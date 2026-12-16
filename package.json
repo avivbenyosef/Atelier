@@ -1,0 +1,35 @@
+{
+  "name": "engineering-hq",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "tsc --noEmit && vite build",
+    "atelier": "vite --config apps/hq/atelier/vite.config.ts",
+    "demo": "node scripts/demo.mjs",
+    "check:contracts": "go test -count=1 engineering.local/packages/... engineering.local/modules/organization/... engineering.local/modules/initiatives/... engineering.local/apps/hq/internal/app && tsc -p packages/testkit/ts/tsconfig.json",
+    "test:go": "node scripts/go-modules.mjs test -count=1 && node scripts/go-modules.mjs vet",
+    "pretest": "npm run build",
+    "test": "playwright test",
+    "test:ui": "vitest run",
+    "test:offline": "npm run check:contracts && npm run test:go && npm run test:ui && npm test",
+    "test:live": "cd modules/delta && DELTA_LIVE=1 go test -count=1 -v -run TestLiveDesignatedThread ."
+  },
+  "dependencies": {
+    "@inertiajs/react": "3.11.0",
+    "@ui-sdk/react": "0.1.0-beta.25",
+    "react": "^19.2.0",
+    "react-dom": "^19.2.0",
+    "react-markdown": "^10.1.0",
+    "remark-gfm": "^4.0.1"
+  },
+  "devDependencies": {
+    "@playwright/test": "1.66.0",
+    "@tailwindcss/vite": "^4",
+    "@types/react": "^19",
+    "@types/react-dom": "^19",
+    "tailwindcss": "^4",
+    "typescript": "^6",
+    "vite": "^8",
+    "vitest": "^5.1.2"
+  }
+}

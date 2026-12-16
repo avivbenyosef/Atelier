@@ -1,0 +1,249 @@
+# Engineering HQ
+
+For Atelier's product direction and collaboration rules, read [PRODUCT.md](PRODUCT.md).
+This README describes the current local prototype.
+
+One Go modular monolith (Laravel Go, Inertia React, Tailwind, UI SDK) with a
+SQLite file, built as a **multi-module `go.work` workspace** of vertical slices.
+One executable (`apps/hq`) composes the modules; there is no root `go.mod`, no
+`replace` directive and no separate frontend API. Scope and ownership are in
+`MVP.md`. No global Laravel install or external database.
+
+Needs Go 1.27.5+ and Node 26. Once: `npm ci`.
+
+## Layout
+
+| Directory | Module path | Owns | Depends on |
+| --- | --- | --- | --- |
+| `apps/hq/` | `engineering.local/apps/hq` | The one executable: `main.go`, composition (`internal/app`), demo wiring (`internal/demo`), shell UI (`ui/shell`), Inertia root view, e2e specs | all modules, `testkit` (demo and tests only) |
+| `modules/organization/` | `engineering.local/modules/organization` | Agents, squad roles, service catalog; `Catalog` boundary, inline create handlers, `ui/` | `contracts` |
+| `modules/initiatives/` | `engineering.local/modules/initiatives` | Initiatives, assignments, decisions; `Store` boundary, attention and page logic, Home/Initiative/Create handlers, SSE, `ui/` (+ F3's `ui/screens`) | `organization`, `contracts` |
+| `modules/delta/` | `engineering.local/modules/delta` | The `delta` CLI adapter (read-only) | `contracts` (tests: `testkit/clifixture`) |
+| `packages/contracts/` | `engineering.local/packages/contracts` | Shared vocabulary only: `ID`, errors, `FieldErrors`, `Delta` interface and wire types; `ts/` mirror | none |
+| `packages/testkit/` | `engineering.local/packages/testkit` | Deterministic fixtures and store/Delta doubles (`fixtures/`), the fake `delta` CLI (`clifixture/`), generated TS fixtures (`ts/`) | `organization`, `initiatives`, `contracts` |
+
+Dependencies point one way: `apps/hq` → `initiatives` → `organization` → `contracts`;
+`delta` and the domain modules never import each other or `testkit` in production
+code. A guard test (`TestProductionPackagesDoNotImportTestkit`) enforces it, and
+`scripts/go-modules.mjs` fails if a `go.mod` exists that `go.work` does not list.
+Cross-module wiring happens only in `apps/hq/internal/app`.
+
+Module `go.mod` files list only external requirements; sibling modules resolve
+through `go.work`. Add a module with `go work use ./path`. `go mod tidy` cannot run
+per module (siblings are not published), so keep each `go.mod`'s external
+requirements by hand.
+
+One npm toolchain lives at the repo root (`package.json`, Vite, Vitest, tsc,
+Playwright). Feature UI sits with its module under `modules/<name>/ui/`; the
+shell loads every `modules/*/ui/screens/index.ts(x)` by glob.
+
+## Install and run
+
+Once: `npm ci`, then `npx playwright install chromium --only-shell` (browser tests).
+
+```sh
+npm run build && cd apps/hq && go run .      # normal mode: http://127.0.0.1:7381
+npm run demo                                  # explicit demo mode: http://127.0.0.1:7390
+```
+
+**Normal mode** is the product. It uses the real SQLite stores
+(`initiatives.OpenSQLite`) and the read-only `delta` CLI adapter (`delta.New`);
+it never touches fixtures. The binary serves `./dist`, so run it from `apps/hq`.
+
+- **Data.** `HQ_DB` is the SQLite file. Default: `engineering-hq/hq.sqlite` in
+  your user config directory (macOS `~/Library/Application Support`, Linux
+  `~/.config`), created private (0700) and kept across restarts and rebuilds. To
+  start clean, stop HQ and delete that file (and its `-wal`/`-shm` siblings).
+- **Address.** `HQ_ADDR` (default `127.0.0.1:7381`) must be loopback; anything
+  else refuses to start. Requests with a non-loopback `Host` header are refused.
+  There is no other listener and no shell endpoint.
+- **Projects.** Create initiative combines saved projects with repository names
+  from `delta thread search --local -n all`. This is thread history, not a
+  complete project registry. Exact names are grouped; use distinct manual names
+  for same-named repositories. Related threads sort first. Selected names are
+  saved with the initiative, using existing `services` records for compatibility.
+  You can also add a local project manually without Delta.
+- **Delta.** HQ also runs `delta thread list --json` (3 s per discovery command)
+  and `delta thread watch <id>` for threads
+  linked on the initiative page you are looking at. If the CLI is missing,
+  signed out or slow, every record stays usable, links and activity are hidden,
+  and thread IDs can be pasted by hand (validated: 1–128 of `A-Za-z0-9_-`, not
+  starting with `-`). Browsers never choose CLI arguments.
+- **Manager conversation (normal mode).** On an initiative with a linked manager,
+  choose **Show conversation** to read up to 12 recent completed user and
+  agent messages (16 KiB per message) over a separate same-origin stream.
+  The whole linked thread may predate this initiative. Close the panel to stop
+  watching. No transcript is stored in SQLite. Tool calls and thoughts are excluded.
+  **Prepare manager briefing** creates an editable draft with the objective,
+  manager instructions, assignments, notes and decisions. Review it before copying,
+  especially for shared threads. Paste and send in Delta: the CLI has no user-send
+  operation for an existing thread. Lines starting `HQ checkpoint:` and `HQ next:`
+  in the latest manager reply supply a live progress summary while the panel is
+  open. Otherwise HQ labels the first paragraph as an excerpt. Neither changes
+  saved notes, decisions or assignments.
+- **Activity stream.** Only `{assignmentId, connection, activity}` over the
+  default SSE channel. Thread pickers receive IDs and titles, including unlinked choices.
+  "Connected · includes history" is
+  not "working"; silence never means done.
+- **Writes** are Inertia forms protected by the framework's CSRF token (a POST
+  without it is refused with 403). The event streams answer same-origin
+  requests only. **Recording a decision outcome records it in HQ; it does not
+  message Delta.** Open the manager with **Open manager in Delta** and talk there.
+- **Recovery.** Stop HQ with Ctrl-C (it closes the database and kills its
+  `delta watch` children). After a crash or reboot just start it again; SQLite
+  recovers its WAL. If port 7381 is taken, set `HQ_ADDR`. After `npm run build`
+  reload the page: assets are served `no-store`, so no stale UI.
+- **Demo** (`HQ_MODE=demo`) is explicit, offline and read-only: deterministic
+  fixtures, banner "Demo data · read-only", throwaway `HQ_DB` (ignored).
+  `HQ_DEMO_DELTA=down` simulates a missing CLI.
+
+## Test commands
+
+Go commands cover **every** workspace module through `scripts/go-modules.mjs`
+(plain `./...` only reaches one module). Run it directly for anything else:
+`node scripts/go-modules.mjs test|vet|build|list [flags]`.
+
+| Command | What | Needs Delta? |
+| --- | --- | --- |
+| `npm run check:contracts` | Go tests for `packages/*`, organization, initiatives and app wiring (route/TS drift, fixture drift) + `tsc -p packages/testkit/ts/tsconfig.json` | no |
+| `npm run test:go` | `go test -count=1` and `go vet` over all six modules (includes the approval restart test and normal-mode wiring tests) | no |
+| `npm run test:ui` | vitest on `{apps,modules,packages}/**/*.test.ts(x)` | no |
+| `npm run build` | `tsc --noEmit` + vite build to `apps/hq/dist/` | no |
+| `npm test` | builds, then Playwright projects (`apps/hq/e2e`): `demo` (7391; keyboard journey on fixtures), `demo-delta-down` (7393), `release` (7394; normal mode, temporary real SQLite, fake CLI, HQ restarted three times) | no |
+| `npm run test:offline` | all of the above, in order | no |
+| `npm run test:live` | read-only `TestLiveDesignatedThread` against the real CLI | **yes, opt-in** |
+
+`npm run test:live` needs a signed-in Delta CLI and `DELTA_CURRENT_THREAD_ID`
+(the one designated thread; nothing else is ever opened). It runs
+`thread list --json` and `thread watch` and logs counts and indicators only.
+It sends nothing and is never part of offline CI. Offline browser tests put the
+CLI fixture first on `PATH`. Sandbox note: if unpacking `go-humanize`'s `.envrc`
+is blocked, run `go mod download github.com/dustin/go-humanize@v1.1.0` in a normal terminal.
+
+The `release` project is the MVP release test (MVP.md): create "Team subscriptions"
+inline on an empty database, link manager and specialist threads, raise a
+decision, restart HQ, record the outcome, restart with no `delta` on `PATH`,
+validate a manual thread ID, deliver, restart again, and start a second
+initiative that reuses the engineer and service without copying thread links.
+
+### Offline CLI fixture
+
+`packages/testkit/clifixture` is a fake `delta` (`bin/delta`, POSIX sh, synthetic
+data, deterministic). Supports only `delta thread list --json` (two threads, the
+installed CLI's field names) and `delta thread watch <id>` (JSONL: `ready`, then
+`FIXTURE_ITEMS` items, default 2, then stays open until killed;
+`FIXTURE_WATCH_EXIT=1` drops after the items). Anything else exits 2. Every item
+carries `clifixture.Canary`, which must never reach a browser, log or database.
+
+```go
+import "engineering.local/packages/testkit/clifixture"
+
+clifixture.Install(t) // fixture `delta` first on PATH for this test
+```
+
+It is a fixture, not validation: F2 must still check the real CLI's output.
+Tests only; production code must not import it.
+
+## Handoff for F1–F3
+
+Details: `packages/contracts/NOTES.md`. Run `npm run check:contracts` before and
+after any change. Siblings touch disjoint directories and need none of each
+other's files. Files marked *frozen* are F0's published contract: report a needed
+change instead of editing them.
+
+**Constructors** (`apps/hq/internal/app/app.go`). The app depends only on the
+module boundaries:
+
+```go
+type Stores struct {
+    Organization organization.Catalog // modules/organization/catalog.go
+    Initiatives  initiatives.Store    // modules/initiatives/store.go
+    Closer       io.Closer            // optional: the shared database handle
+}
+type StoreConstructor func(ctx context.Context, cfg app.Config) (app.Stores, error)
+type DeltaConstructor func(ctx context.Context, cfg app.Config) (contracts.Delta, error)
+type Constructors struct{ Store StoreConstructor; Delta DeltaConstructor }
+func New(ctx context.Context, cfg app.Config, ctors app.Constructors) (*app.Server, error)
+```
+
+`Stores.Closer` and a Delta result that implements `io.Closer` are closed by
+`Server.Close`. `cfg.DatabasePath` is `HQ_DB` (empty = constructor's own default).
+`apps/hq/main.go` holds `var normal`, the real wiring (SQLite stores + Delta adapter); demo wiring
+is `apps/hq/internal/demo.Constructors(unavailableDelta bool)`, used only for
+`HQ_MODE=demo`. Fixtures: `packages/testkit/fixtures` (`NewStore()` serves both
+boundaries, `fixtures.Delta{Unavailable: bool}`), tests and demo only.
+
+- **F1** adds the SQLite implementations as new files in `modules/organization/`
+  (`Catalog`) and `modules/initiatives/` (`Store`), with migrations and integration
+  tests, e.g. `NewStore(ctx, path string) (*Store, error)`. Both can share one
+  database handle; `apps/hq/main.go` wraps them as the `StoreConstructor`. `initiatives.Store` must
+  reject unknown agent or service IDs (`ErrNotFound`). Test with
+  `node scripts/go-modules.mjs test` or `go test engineering.local/modules/initiatives/...`
+  on a `t.TempDir()` file. Frozen: `types.go`, `inputs.go`, `catalog.go`, `store.go`,
+  `pages.go`, `http.go`, `routes.go`, `ui/types.ts`, `ui/routes.ts`. Do not edit `main.go`.
+- **F2** adds the `contracts.Delta` implementation to `modules/delta/`
+  (`ListThreads`, `ResolveLink`, `Subscribe(ctx, []Target)`); `ErrDeltaUnavailable`
+  when the CLI is missing. Test with `go test engineering.local/modules/delta/...`
+  and `clifixture.Install(t)`. The adapter depends only on shared contracts
+  and the Go standard library.
+- **F3** fills `modules/initiatives/ui/screens/` and `.../ui/components/` (and
+  `modules/organization/ui/components/` for inline agent/service creation), and
+  tests with `npm run test:ui`, `npm run build`.
+
+**Routes.** Go constants live with the owning module and each module's test keeps
+its `ui/routes.ts` equal; the shell has no routes of its own (the spike monitor is removed). Writes are Inertia forms; field names are the input
+JSON names. Success redirects to the page shown; failure redirects back with field
+errors and the draft.
+
+| Name | Module | Method + path | Then |
+| --- | --- | --- | --- |
+| `home` | initiatives | GET `/` | Home |
+| `initiatives.create` | initiatives | GET `/initiatives/new` | InitiativeCreate |
+| `initiatives.show` | initiatives | GET `/initiatives/{initiative}` | Initiative |
+| `initiatives.delete` | initiatives | DELETE `/initiatives/{initiative}` | Home; removes local history and assignments, not agents, projects or Delta threads |
+| `initiatives.store` | initiatives | POST `/initiatives` | show |
+| `initiatives.progress` | initiatives | PATCH `/initiatives/{initiative}/progress` | show |
+| `initiatives.deliver` | initiatives | POST `/initiatives/{initiative}/delivery` | show |
+| `assignments.link` / `.unlink` | initiatives | PUT / DELETE `/initiatives/{initiative}/assignments/{assignment}/thread` | show |
+| `decisions.store` | initiatives | POST `/initiatives/{initiative}/decisions` | show |
+| `decisions.resolve` | initiatives | POST `/initiatives/{initiative}/decisions/{decision}/resolution` | show |
+| `agents.store` / `services.store` | organization | POST `/agents`, `/services` | create, flash `created` |
+
+SSE (plain GET, same-origin only, use `EventSource`, only on the visible
+Initiative page): `/initiatives/{initiative}/events`, served by
+`initiatives.Module.EventsHandler`. Messages are `{assignmentId, connection, activity}`
+only. Resolving a decision records it in HQ; it never messages Delta.
+
+**TypeScript.** Each module's `ui/` exports its own types and routes:
+`import { paths, actions } from "../routes"` (initiatives, from `ui/screens`) and
+`import { actions as orgActions } from "../../../organization/ui"`. Shared wire types:
+`packages/contracts/ts`. Use `form.submit(actions.resolveDecision.method, actions.resolveDecision.url(i, d))`.
+Fixtures (screen tests only): `import { homeFixture, homeEmptyFixture,
+initiativeFixture, initiativeDeltaDownFixture, initiativeWithErrorsFixture } from
+"../../../../packages/testkit/ts/fixtures"`, generated from Go
+(`go test engineering.local/packages/testkit/fixtures -run TestGeneratedTypeScript -update`).
+
+**Screen slots.** `modules/initiatives/ui/slots.ts` defines `InitiativesSlots`: `Home`,
+`Initiative`, `InitiativeCreate`, receiving `HomeProps`, `InitiativeProps`,
+`InitiativeCreateProps` (page props plus `SharedProps`). F3 creates one file,
+`modules/initiatives/ui/screens/index.ts`:
+
+```ts
+import type { InitiativesSlots } from "../slots"
+export const screens = { Home, Initiative, InitiativeCreate } satisfies Partial<InitiativesSlots>
+```
+
+The shell loads it (and any other `modules/*/ui/screens/index.ts`) with no edit and
+keeps the module's placeholder for any slot left out. Slots render inside the
+shell layout; do not add a second `<main>`.
+
+**Feature template.** Create's `roles` prop (`organization.SquadRoles()`: `manager`,
+`architect`, `engineer`) is the editable Feature template, prefilled on the client
+for the MVP. There is no new Store method; F1's "seed one editable template" means
+these defaults. Roles are copied into assignments by `CreateInitiativeInput`.
+
+## Dependencies
+
+No new Go or npm dependencies were added for F0.3, F0.4 or F4. The fixture CLI is a
+shell script, the demo launcher and module runner are plain Node
+(`scripts/demo.mjs`, `scripts/go-modules.mjs`).

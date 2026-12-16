@@ -1,0 +1,10 @@
+go 1.27.5
+
+use (
+	./apps/hq
+	./modules/delta
+	./modules/initiatives
+	./modules/organization
+	./packages/contracts
+	./packages/testkit
+)

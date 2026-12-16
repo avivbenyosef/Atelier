@@ -1,0 +1,38 @@
+#!/bin/sh
+# Offline stand-in for the Delta CLI. Deterministic, synthetic data only; never
+# contacts Delta. Covers only what HQ calls:
+#   delta thread list --json      -> JSON array (field names as the installed CLI)
+#   delta thread watch <thread>   -> JSONL: ready, then items, then stays open
+# F2 must validate the real CLI's output; this fixture is not that validation.
+# Env: FIXTURE_ITEMS (replayed items, default 2); FIXTURE_WATCH_EXIT=1 ends the
+# watch after the items (simulates a dropped connection).
+# Each item carries a canary the HQ server must never forward to the browser.
+case "$1 $2" in
+"thread search")
+  [ "$*" = "thread search --local -n all" ] || exit 2
+  echo '{"hits":[{"id":"fixture-thread-manager","repositories":["Billing"]},{"id":"archived","repositories":["Billing","Internal"]}]}'
+  ;;
+"thread list")
+  cat <<'JSON'
+[
+  {"id":"fixture-thread-manager","name":"Fixture manager","archived":false,"join_id":null,"status":"idle","created_at_utc":"2026-01-02T03:04:05Z","index":0,"generated_title":null,"summary":null,"keywords":[],"intents":[],"current":false},
+  {"id":"fixture-thread-engineer","name":"Fixture engineer","archived":false,"join_id":null,"status":"idle","created_at_utc":"2026-01-02T03:05:05Z","index":1,"generated_title":null,"summary":null,"keywords":[],"intents":[],"current":false}
+]
+JSON
+  ;;
+"thread watch")
+  [ -n "$3" ] || { echo "fixture delta: thread id required" >&2; exit 2; }
+  echo '{"type":"ready"}'
+  i=0
+  while [ "$i" -lt "${FIXTURE_ITEMS:-2}" ]; do
+    echo '{"type":"item","text":"FIXTURE-CANARY-DO-NOT-FORWARD","tool":{"args":"FIXTURE-CANARY-DO-NOT-FORWARD"}}'
+    i=$((i + 1))
+  done
+  [ "$FIXTURE_WATCH_EXIT" = 1 ] && exit 0
+  exec sleep 86400 # until HQ cancels (kill) the subscription
+  ;;
+*)
+  echo "fixture delta: unsupported: $*" >&2
+  exit 2
+  ;;
+esac

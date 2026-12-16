@@ -1,0 +1,39 @@
+#!/bin/sh
+# Synthetic stand-in for the Delta CLI, driven by files in $FAKE_DIR. Never
+# contacts Delta. Logs every invocation to $FAKE_DIR/calls.log.
+#   list.json / list.exit / list.hang        for `thread list --json`
+#   watch-<id>.<n>.jsonl (else watch-<id>.jsonl)   output of the nth watch
+#   hold-<id>.<n>      keep the nth watch open (exec sleep)
+#   holdchild-<id>.<n> keep it open through a background child (group kill)
+# pid-<id> / child-<id> record the process IDs for reaping checks.
+d="$FAKE_DIR"
+[ -n "$d" ] || exit 3
+echo "$*" >> "$d/calls.log"
+case "$1 $2" in
+"thread list")
+  [ $# -eq 3 ] && [ "$3" = "--json" ] || exit 2
+  [ -f "$d/list.exit" ] && exit "$(cat "$d/list.exit")"
+  [ -f "$d/list.json" ] && cat "$d/list.json"
+  [ -f "$d/list.hang" ] && exec sleep 86400
+  exit 0
+  ;;
+"thread watch")
+  [ $# -eq 3 ] || exit 2
+  id="$3"
+  n=$(grep -c "^thread watch $id\$" "$d/calls.log")
+  f="$d/watch-$id.$n.jsonl"
+  [ -f "$f" ] || f="$d/watch-$id.jsonl"
+  echo $$ > "$d/pid-$id"
+  [ -f "$f" ] && cat "$f"
+  [ -f "$d/hold-$id.$n" ] && exec sleep 86400
+  if [ -f "$d/holdchild-$id.$n" ]; then
+    sleep 86400 &
+    echo $! > "$d/child-$id"
+    wait
+  fi
+  exit 0
+  ;;
+*)
+  exit 2
+  ;;
+esac

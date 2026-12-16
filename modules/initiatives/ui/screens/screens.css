@@ -1,0 +1,35 @@
+/* Scoped to HQ's screens (.hq). The focus ring is always visible on keyboard
+   focus; motion is off when the reader asks for less of it. */
+.hq :where(a, button, input, textarea, select, [tabindex], [role="radio"], [role="checkbox"]):focus-visible {
+  outline: 2px solid #6ee7b7;
+  outline-offset: 2px;
+}
+
+.hq :where(h1, h2, section[tabindex], [id][tabindex="-1"]):focus {
+  outline: none;
+}
+
+.hq :where(section[tabindex="-1"]):focus-visible {
+  outline: 2px solid #6ee7b7;
+  outline-offset: 4px;
+}
+
+.hq [role="checkbox"]:focus-visible,
+.hq [role="radio"]:focus-visible {
+  outline-offset: 3px;
+}
+
+.hq a,
+.hq button {
+  transition: background-color 120ms ease, color 120ms ease;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .hq *,
+  .hq *::before,
+  .hq *::after {
+    animation: none !important;
+    transition: none !important;
+    scroll-behavior: auto !important;
+  }
+}

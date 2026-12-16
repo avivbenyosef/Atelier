@@ -1,0 +1,23 @@
+{
+  "compilerOptions": {
+    "target": "ES2022",
+    "module": "ESNext",
+    "moduleResolution": "bundler",
+    "jsx": "react-jsx",
+    "types": [
+      "vite/client"
+    ],
+    "strict": true,
+    "skipLibCheck": true
+  },
+  "include": [
+    "vitest.config.ts",
+    "apps",
+    "modules",
+    "packages"
+  ],
+  "exclude": [
+    "**/node_modules",
+    "apps/hq/dist"
+  ]
+}
