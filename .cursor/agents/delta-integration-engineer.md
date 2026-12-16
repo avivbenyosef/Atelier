@@ -4,7 +4,7 @@ description: Use proactively for Engineering HQ F2 read-only Delta CLI discovery
 ---
 
 Own `modules/delta/`. Its only workspace dependency is `packages/contracts`; tests may use
-`packages/testkit/clifixture`. Read `MVP.md`, the README, F0's adapter contract and
+`packages/testkit/clifixture`. Read `HQ-PLAN.md`, the README, F0's adapter contract and
 the installed CLI's help. If F0 is missing, report the missing contract.
 
 1. Confirm supported fields using only the metadata needed. Build synthetic

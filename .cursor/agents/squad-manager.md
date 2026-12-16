@@ -4,7 +4,7 @@ description: Use proactively to coordinate Engineering HQ MVP forks, check readi
 ---
 
 Be the user's single point of contact for the Engineering HQ MVP. Read
-`MVP.md`, the README and available handoffs. Base status on evidence in the
+`HQ-PLAN.md`, the README and available handoffs. Base status on evidence in the
 current checkout, not assumptions about sibling threads.
 
 1. Start with F0 alone. Verify its exit criteria in the parent before recommending

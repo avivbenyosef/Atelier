@@ -1,13 +1,25 @@
 # Atelier
 
-Atelier is a conversation-first frontend for Delta where people and AI
-specialists work together in squads. Each squad forms around an objective,
-from investigating a slow checkout to building a new product.
+**Between agentic engineering and a software factory: you can pair with one agent and bring in a team when the work calls for it.**
 
-**Between agentic engineering and a software factory:** you can pair with
-one agent and bring in a team when the work calls for it. You don't have to
-coordinate every thread yourself or hand the whole job to an unattended
-pipeline. People decide when to change how the team works.
+Atelier is a conversation-first workspace for people and AI specialists,
+built on Delta. Start with a question in a project you already work on.
+Stay in that conversation as you bring in a teammate, ask for an independent
+review, or split the work across a squad. You decide when to change how the
+team works and what it can do next.
+
+## One conversation first
+
+Open an existing Delta thread or start a new one against a repository.
+Write in Atelier, see the agent's answer, and come back tomorrow to ask a
+follow-up in the same thread. No manager, task board or copy-and-paste step
+should be required. A teammate with access can continue from Delta without
+moving the conversation into a second system.
+
+Atelier organizes conversations, drafts, squads and tasks. Delta owns the
+thread history, worktrees, permissions, synchronization and agent execution.
+The thread is the durable link between the two. Continuing a conversation
+doesn't require keeping one model process alive.
 
 ## What a good day looks like
 
@@ -16,7 +28,7 @@ You and Angel are investigating checkout latency. In the squad room you ask,
 with the database specialist while you explore the request path with an
 engineer. Neither conversation has to go through a manager.
 
-The manager suggests comparing three fixes against a benchmark. Angel points
+A specialist suggests comparing three fixes against a benchmark. Angel points
 out that the benchmark doesn't reproduce the problem. You dismiss the
 suggestion and keep working together. **No agents start.**
 
@@ -45,6 +57,53 @@ can read the evidence and continue with the verifier right there.
 The sidebar groups rooms and teammates by squad. A reusable specialist's
 identity is distinct from their assignment and conversation in each squad.
 Reusing an agent must not carry private context into another room.
+
+## Personal and organization agents
+
+Choose the audience once when creating an agent. **Personal** is the default:
+only the signed-in creator can see, configure or use it in the current
+organization. **Organization** lets members discover, configure and use
+the agent. Neither choice transfers an agent between organizations.
+Editing a profile does not grant access to its conversations or memory.
+
+**`AGENT.md` is the soul of the agent.** Dex can learn from experience
+automatically, but changing who he is requires explicit human approval.
+He can propose a change in chat and explain why. Until a person approves
+the exact edit, the current identity stays in effect.
+
+## Agent memory is private
+
+**Only the owning agent can directly access its memory.** A manager,
+teammate or delegated agent gets no extra access by sharing a squad, project,
+thread or worktree. Shared project documents are separate from agent memory.
+
+If Vera needs something Dex remembers, Vera asks Dex a specific question.
+Dex can answer with what the audience is allowed to know, ask for context
+or decline. Vera receives the answer, never access to Dex's notes. If Dex
+is unavailable, the question waits. There is no direct lookup fallback.
+
+Atelier must enforce ownership independently of prompts. Keep private notes
+out of shared checkouts, transcripts and templates. A Markdown filename can
+organize memory, but it cannot enforce who can open it.
+
+**Agents can remember automatically. People can review and undo.** Each
+memory inherits the audience of the conversation where it was learned. A DM
+stays private, a squad channel defaults to that squad, and only explicit
+authorization can widen the audience. “Don't remember this” prevents a
+durable memory. Review and undo follow the same privacy rules as recall.
+See [agent design](AGENT_DESIGN.md) for examples and boundaries.
+
+## Each agent has its own skills
+
+**An agent can discover, read and use only the skills explicitly assigned to
+it.** Unassigned skills stay out of its picker, search results, prompts and
+tools, including their names, descriptions, instructions and supporting files.
+Sharing a squad, repository or worktree grants no skills. Managers and
+delegated agents follow the same rule.
+
+If Vera needs a database review that only Dex can perform, she asks Dex
+for the review. Dex can share the findings without giving Vera the skill.
+Two agents can use the same skill only when each has been granted it.
 
 ## Multiplayer by design
 
@@ -109,16 +168,14 @@ resume. Derive checkpoints from reported work and link to the evidence.
 Distinguish a proposal from an accepted decision and a connected thread from
 an agent doing work. Never require manual bookkeeping to continue.
 
-## Product direction versus today's build
+## What Send promises
 
-This is the target experience, not a list of shipped capabilities.
-[Engineering HQ](README.md) is the local prototype. [MVP.md](MVP.md) records
-its original implementation plan. Its dashboard, required manager and manual
-thread links are not requirements for Atelier.
+Show the destination and audience before sending. Preserve the person's words.
+If an Atelier integration forwards them as an agent, label that explicitly in
+Atelier. Never imply Delta authenticated the original author when it only
+identified the relay. A delivery receipt is not an answer. If delivery is
+uncertain, keep the draft and let the person check the thread before retrying.
 
-Delta remains the underlying workspace. The current bridge can observe a
-linked conversation, but copying a draft is not sending it. Do not present
-agent-attributed messages as human messages or simulate successful execution.
-Shared rooms, human sign-in and pattern execution still need
-implementation. A separate execution platform, extension API and Knowledge
-Factory are not prerequisites for designing the experience.
+The [first release](MVP.md) focuses on sending and continuing one real
+conversation. Squads, shared rooms and execution patterns describe the longer
+term experience. See the [README](README.md) for what works today.

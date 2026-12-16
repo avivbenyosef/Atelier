@@ -1,0 +1,52 @@
+.live .brand { font-size: 17px; letter-spacing: -.03em; }
+.live .brand .chip { margin-left: auto; font-size: 12px; letter-spacing: normal; }
+.live .side { padding-top: 22px; }
+.live-new { display: flex; align-items: center; justify-content: space-between; padding: 9px 12px; }
+.live .modal-in { gap: 15px; }
+.live .modal [role=alert] { color: var(--warn); margin: 0; }
+.live .modal a, .live .working { color: var(--accent); }
+.live .modal input { min-width: 0; }
+.live .modal textarea { background: var(--bg); }
+.live .stop { color: #ffb5ac; border-color: #ffb5ac55; }
+.live-tool { color: var(--muted); font: 12px/1.5 ui-monospace, monospace; padding: 5px 10px; overflow-wrap: anywhere; }
+.live-tool span { color: var(--accent); }
+.live input { background: var(--bg); border: 1px solid var(--line2); border-radius: 8px; padding: 9px 12px; }
+.live .nav { gap: 2px; grid-template-columns: minmax(0,1fr); }
+.agent-line { display: grid; grid-template-columns: auto minmax(0,1fr) auto auto; align-items: center; gap: 4px; padding-left: 6px; }
+.agent-line .btn { padding-inline: 8px; }
+.live .agent-session { padding-left: 48px; color: var(--muted); font-size: 13px; }
+.live .agent-session[aria-current] { color: var(--text); }
+.agent-group { margin-bottom: 6px; }
+.specialist, .agent-brief { overflow-wrap: anywhere; min-width: 0; }
+.agent-brief summary { cursor: pointer; color: var(--accent); }
+.agent-brief pre { white-space: pre-wrap; max-height: 28dvh; overflow: auto; padding: 12px; background: var(--bg); border-radius: 8px; font-size: 13px; }
+.live .eyebrow { color: var(--muted); padding: 6px 8px 0; }
+.live .head { align-items: center; }
+.live .head-title { flex: 1; min-width: 0; }
+.live h1 { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; margin: 0; }
+.live .head a { text-decoration: none; font-size: 12px; }
+.live-start { margin: auto; padding: 24px; text-align: center; }
+.live-start .logo { font-size: 36px; }
+.live-start h2 { letter-spacing: -.035em; margin: 10px 0; font-size: 26px; }
+.live-start p { color: var(--muted); max-width: 340px; }
+.live .msg { padding-block: 16px; border-bottom: 1px solid var(--line); }
+.live .msg-meta { margin-bottom: 8px; color: var(--accent); flex-wrap: wrap; overflow-wrap: anywhere; }
+.live .composer { padding-bottom: 24px; max-height: 70dvh; overflow: auto; }
+.live .composer-row { flex-wrap: wrap; gap: 6px; }
+.live .composer-row .ghost { margin-left: auto; }
+.live .session-compose { max-height: 85dvh; gap: 10px; }
+.live .session-compose .agent-brief { font-size: 12px; }
+.live .session-compose [role=alert] { color: var(--warn); margin: 0; }
+.live .session-compose a { color: var(--accent); }
+.live .session-compose .picker { max-width: 100%; }
+.live .session-compose .picker-label { display: none; }
+.live .session-compose .picker-button { font-size: 13px; }
+.live .session-compose .picker-search input { border: none; background: transparent; }
+.live [role=status] { color: var(--warn); }
+.live .next { overflow-wrap: anywhere; }
+.live-shade { display: none; }
+@media (max-width: 820px) {
+  .live-shade { display: block; position: fixed; inset: 0; background: #0008; z-index: 10; border: none; }
+  .live .head .hint { display: none; }
+  .live .composer { padding-bottom: 10px; }
+}
