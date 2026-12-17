@@ -39,7 +39,8 @@ printf '%s\n' "$*" >> "$TEMPLATE_LOG"
 [ "${SESSION_STATUS+x}" = x ] || SESSION_STATUS='` + strings.ReplaceAll(emptyTemplateStatus, `"thread_id":"template"`, `"thread_id":"session"`) + `'
 [ "${TEMPLATE_WATCH+x}" = x ] || TEMPLATE_WATCH='` + templateReady + emptyTemplateReplay + `'
 [ "${SESSION_WATCH+x}" = x ] || SESSION_WATCH='` + strings.ReplaceAll(templateReady, `"template"`, `"session"`) + emptyTemplateReplay + `'
-[ "${SESSION_FORK+x}" = x ] || SESSION_FORK='{"source_thread_id":"template","thread_id":"session","name":"Session"}'
+[ "${SESSION_FORK+x}" = x ] || SESSION_FORK='{"operation":"created","thread_id":"session","created":true,"reference":"template#s=abc"}'
+[ "${SESSION_TREE+x}" = x ] || SESSION_TREE='{"root_id":"template","threads":[{"id":"session","parent_id":"template","archived":false}]}'
 case "$*" in
   '--json|thread|create|--help') echo '  --model <MODEL>' ;;
   '--json|thread|create|--title='*)
@@ -58,7 +59,10 @@ case "$*" in
   'thread|watch|session')
     printf '%s\n' "$SESSION_WATCH"
     ;;
-  '--json|thread|fork|template|--name|'*|'--json|thread|fork|template|--name='*)
+  'thread|tree|session|--cursor|0|--json')
+    printf '%s\n' "$SESSION_TREE"
+    ;;
+  '--json|thread|fork|template|--subthread|--name|'*|'--json|thread|fork|template|--subthread|--name='*)
     printf '%s\n' "$SESSION_FORK"
     exit "${SESSION_EXIT-0}"
     ;;
@@ -244,10 +248,86 @@ func TestCreateSessionWithoutRepository(t *testing.T) {
 	assertTemplateCalls(t, calls(), []string{
 		"--json|thread|status|template|--source|atelier-template|--external-id|template",
 		"thread|watch|template",
-		"--json|thread|fork|template|--name|Session",
+		"--json|thread|fork|template|--subthread|--name|Session",
+		"thread|tree|session|--cursor|0|--json",
 		"--json|thread|status|session|--source|atelier-template|--external-id|session",
 		"thread|watch|session",
 	})
+}
+
+func TestSessionForkMarkers(t *testing.T) {
+	const marker = `{"type":"item","item":{"id":"event","kind":"subthread_event","after_id":null,"turn_id":null,"author":null,"created_at":null,"open":false,"content":{"thread_id":"template","event":"forked-from","text":"Forked from: Atelier"}}}`
+	created := func(id string) string {
+		return strings.NewReplacer(`"template"`, `"`+id+`"`, `"forked-from"`, `"created"`).Replace(marker) + "\n"
+	}
+	for _, tc := range []struct {
+		name, event string
+		ok          bool
+	}{
+		{"closed fork marker", marker, true},
+		{"inherited sibling markers", created("older") + created("archived") + marker, true},
+		{"unknown sibling", created("unknown") + marker, false},
+		{"descendant of sibling", created("grandchild") + marker, false},
+		{"self reference", created("session") + marker, false},
+		{"sibling plus real content", created("older") + `{"type":"item","item":{"kind":"user_message"}}` + "\n" + marker, false},
+		{"different root", strings.Replace(marker, `"template"`, `"other"`, 1), false},
+		{"unexpected event", strings.Replace(marker, "forked-from", "created", 1), false},
+		{"open event", strings.Replace(marker, `"open":false`, `"open":true`, 1), false},
+		{"message", strings.Replace(marker, "subthread_event", "cross_agent_message", 1), false},
+		{"also has a message", marker + "\n" + `{"type":"item","item":{"kind":"agent_message"}}`, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			binary, calls := fakeTemplateCLI(t)
+			t.Setenv("SESSION_TREE", `{"root_id":"template","threads":[
+				{"id":"older","parent_id":"template"},
+				{"id":"archived","parent_id":"template","archived":true},
+				{"id":"grandchild","parent_id":"older"},
+				{"id":"session","parent_id":"template"}]}`)
+			t.Setenv("SESSION_WATCH", strings.Replace(templateReady, `"template"`, `"session"`, 1)+"\n"+tc.event+emptyTemplateReplay)
+			id, err := delta.ResumeSession(t.Context(), testProjectAdapter(t, binary), "template", "", "Session", "session", true)
+			if id != "session" || (err == nil) != tc.ok {
+				t.Fatalf("result %q, err %v", id, err)
+			}
+			if strings.Contains(strings.Join(calls(), "\n"), "|fork|") {
+				t.Fatal("recovery forked again")
+			}
+		})
+	}
+}
+
+func TestSessionRejectsUnreconciledTemplateWithoutFallback(t *testing.T) {
+	binary, calls := fakeTemplateCLI(t)
+	t.Setenv("SESSION_EXIT", "1")
+	t.Setenv("SESSION_FORK", `{"error":{"code":"failed","reason":"storage","message":"private details: unreconciled shared history","retryable":false}}`)
+	id, err := delta.CreateSession(t.Context(), testProjectAdapter(t, binary), "template", "", "Session", "", true)
+	if id != "" || err == nil || !strings.Contains(err.Error(), "unreconciled history") || strings.Contains(err.Error(), "private details") {
+		t.Fatalf("unexpected session result: %q, %v", id, err)
+	}
+	assertTemplateCalls(t, calls(), []string{
+		"--json|thread|status|template|--source|atelier-template|--external-id|template",
+		"thread|watch|template",
+		"--json|thread|fork|template|--subthread|--name|Session",
+	})
+}
+
+func TestSubthreadPrivacyAndEmptyLeaf(t *testing.T) {
+	binary, _ := fakeTemplateCLI(t)
+	a := testProjectAdapter(t, binary)
+	sibling := strings.Replace(templateReady+emptyTemplateReplay, `"children":[]`,
+		`"children":[{"kind":"subthread","thread_id":"previous","reference":"template#s=old","archived_by_you":true}]`, 1)
+	t.Setenv("TEMPLATE_WATCH", sibling)
+	if err := delta.ValidateTemplate(t.Context(), a, "template", true); err == nil {
+		t.Fatal("accepted existing children on initial registration")
+	}
+	t.Setenv("SESSION_WATCH", strings.ReplaceAll(sibling, "template", "session"))
+	if id, err := delta.CreateSession(t.Context(), a, "template", "", "Session", "", true); id != "session" || err == nil {
+		t.Fatalf("expected partial result for nonempty child, got %q, %v", id, err)
+	}
+	t.Setenv("SESSION_STATUS", strings.Replace(strings.ReplaceAll(emptyTemplateStatus, "template", "session"),
+		`"visibility":null`, `"visibility":"organization"`, 1))
+	if id, err := delta.CreateSession(t.Context(), a, "template", "", "Session", "", true); id != "session" || !errors.Is(err, c.ErrInvalid) {
+		t.Fatalf("expected refusal for shared child, got %q, %v", id, err)
+	}
 }
 
 func TestSessionModelOverride(t *testing.T) {
@@ -281,7 +361,8 @@ func TestCreateSession(t *testing.T) {
 	want := []string{
 		"--json|thread|status|template|--source|atelier-template|--external-id|template",
 		"thread|watch|template",
-		"--json|thread|fork|template|--name|Session",
+		"--json|thread|fork|template|--subthread|--name|Session",
+		"thread|tree|session|--cursor|0|--json",
 		"--json|thread|status|session|--source|atelier-template|--external-id|session",
 		"thread|watch|session",
 		"--json|worktree|create|" + repo + "|" + head,
@@ -291,17 +372,22 @@ func TestCreateSession(t *testing.T) {
 		name, env, output, id string
 		count                 int
 	}{
-		{"independent fork", "", "", "session", 7},
+		{"native subthread", "", "", "session", 8},
 		{"dirty source", "TEMPLATE_WATCH", templateReady + "\n" + `{"type":"item","item":{"kind":"user_message"}}`, "", 2},
 		{"failed fork", "SESSION_EXIT", "1", "session", 3},
 		{"fork error envelope", "SESSION_FORK", `{"thread_id":"session","error":{"message":"private"}}`, "session", 3},
 		{"same ID", "SESSION_FORK", `{"thread_id":"template"}`, "", 3},
 		{"wrong fork source", "SESSION_FORK", `{"source_thread_id":"other","thread_id":"session"}`, "session", 3},
+		{"unrelated reference", "SESSION_FORK", `{"operation":"created","thread_id":"session","created":true,"reference":"other#s=abc"}`, "session", 3},
+		{"existing child", "SESSION_FORK", `{"operation":"created","thread_id":"session","created":false,"reference":"template#s=abc"}`, "session", 3},
+		{"top level fork", "SESSION_TREE", `{"root_id":"session","threads":[]}`, "session", 4},
+		{"wrong parent", "SESSION_TREE", `{"root_id":"template","threads":[{"id":"session","parent_id":"sibling"}]}`, "session", 4},
+		{"malformed children", "TEMPLATE_WATCH", strings.Replace(templateReady+emptyTemplateReplay, `"children":[]`, `"children":[{}]`, 1), "", 2},
 		{"malformed receipt", "SESSION_FORK", `{"thread_id":"--session"}`, "", 3},
-		{"fork inherited worktree", "SESSION_STATUS", strings.ReplaceAll(strings.Replace(emptyTemplateStatus, `"items":[]`, `"items":[{}]`, 1), `"thread_id":"template"`, `"thread_id":"session"`), "session", 4},
-		{"fork inherited history", "SESSION_WATCH", strings.ReplaceAll(templateReady, `"template"`, `"session"`) + "\n" + `{"type":"item","item":{"kind":"tool_call"}}`, "session", 5},
-		{"failed worktree creation", "SESSION_TREE_FAIL", "1", "session", 6},
-		{"failed attach", "SESSION_ATTACH_FAIL", "1", "session", 7},
+		{"fork inherited worktree", "SESSION_STATUS", strings.ReplaceAll(strings.Replace(emptyTemplateStatus, `"items":[]`, `"items":[{}]`, 1), `"thread_id":"template"`, `"thread_id":"session"`), "session", 5},
+		{"fork inherited history", "SESSION_WATCH", strings.ReplaceAll(templateReady, `"template"`, `"session"`) + "\n" + `{"type":"item","item":{"kind":"tool_call"}}`, "session", 6},
+		{"failed worktree creation", "SESSION_TREE_FAIL", "1", "session", 7},
+		{"failed attach", "SESSION_ATTACH_FAIL", "1", "session", 8},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			binary, calls := fakeTemplateCLI(t)

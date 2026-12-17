@@ -2,8 +2,10 @@ import { renderToStaticMarkup } from "react-dom/server"
 import { describe, expect, it } from "vitest"
 import { App } from "./App"
 import { Markdown } from "./Markdown"
-import { NewConversation, sessionLabel } from "./NewConversation"
-import { agentActivity, briefing, draftMessage, hasEcho, type Message } from "./workspace"
+import { AtelierMemoryReply, SessionBriefing } from "./MemoryChat"
+import { MemoryProfile } from "./MemoryProfile"
+import { NewConversation } from "./NewConversation"
+import { agentActivity, briefing, draftMessage, hasEcho, sessionMessage, type Message } from "./workspace"
 import { inboxItems } from "./store"
 import { roomId, dmId, seedState, type State } from "./data"
 import { canRead, convById, draftOf, nextAction, reduce, replyOf, visibleConvs, type Action } from "./store"
@@ -24,6 +26,7 @@ describe("live delivery", () => {
     const outgoing = { previous: new Set(["first"]), text: " Hello\n", accepted: false }
     expect(hasEcho([message, { ...message, id: "reply", kind: "agent_message" }], outgoing)).toBe(false)
     expect(hasEcho([{ ...message, id: "other", text: "Hello…" }], outgoing)).toBe(false)
+    expect(hasEcho([{ ...message, id: "other", author: "Another agent" }], outgoing)).toBe(false)
     expect(hasEcho([message, { ...message, id: "second" }], outgoing)).toBe(true)
     const prefix = "a".repeat(16383)
     expect(hasEcho([{ ...message, id: "long", text: prefix + "…" }], { ...outgoing, text: prefix + "😀" })).toBe(true)
@@ -43,21 +46,32 @@ describe("chat profiles", () => {
   it("starts an agent session in the chat composer without a title or dialog", () => {
     const specialist = { personal: true, id: "a", name: "Dex", role: "Engineer", version: 2, instructions: "Review", template: "root" }
     const html = renderToStaticMarkup(<NewConversation scope="fixture" specialist={specialist}
-      setBusy={() => {}} close={() => {}} created={() => { throw new Error("created before send") }} />)
+      setBusy={() => {}} replaced={() => {}} close={() => {}} created={() => { throw new Error("created before send") }} />)
     expect(html).toContain("Message Dex…")
     expect(html).toContain("No repository")
     expect(html).not.toContain("<dialog")
     expect(html).not.toContain("Title<input")
     expect(html).toContain(">Send</button>")
-    expect(sessionLabel("  Review\n  checkout  ")).toBe("Review checkout")
-    expect(sessionLabel(" ".repeat(3))).toBe("")
-    expect(sessionLabel("x".repeat(70))).toBe("x".repeat(59) + "…")
   })
 
   it("labels the approved version and keeps the original request verbatim", () => {
     const dex = { personal: true, id: "dex", name: "Dex", role: "Engineer", version: 3, instructions: "Review first.", template: "private-id" }
     const prompt = "Check this:\n  x = 1\n"
     expect(briefing(dex, prompt)).toBe(`Atelier · AGENT.md v3\nDex · Engineer\n\nReview first.\n\n---\nOriginal request:\n${prompt}`)
+    const preview = renderToStaticMarkup(<SessionBriefing agent={dex} text={prompt} />)
+    expect(preview).toContain(`<pre>${briefing(dex, prompt)}</pre>`)
+    expect(preview).not.toContain(" open=")
+    expect(sessionMessage(briefing(dex, prompt), 3)).toBe(prompt)
+    expect(sessionMessage(briefing(dex, prompt), 2)).toBe(briefing(dex, prompt))
+    expect(sessionMessage("Note\n\n---\nOriginal request:\nHello", 3)).toBe("Note\n\n---\nOriginal request:\nHello")
+  })
+
+  it("labels private recall separately from Delta and keeps it as plain text", () => {
+    const html = renderToStaticMarkup(<AtelierMemoryReply request="What do you remember?"
+      result={{ notice: "What this agent remembers for you", lessons: ["<script>memory</script>"] }} />)
+    expect(html).toContain("Only you · not sent to Delta")
+    expect(html).toContain("<li>&lt;script&gt;memory&lt;/script&gt;</li>")
+    expect(renderToStaticMarkup(<MemoryProfile scope="workspace" agent="dex" />)).toContain("Memory settings and history")
   })
 
   it("offers a profile on agent avatars without opening a separate management screen", () => {

@@ -16,6 +16,12 @@
 .agent-line .btn { padding-inline: 8px; }
 .live .agent-session { padding-left: 48px; color: var(--muted); font-size: 13px; }
 .live .agent-session[aria-current] { color: var(--text); }
+.session-line { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; }
+.session-line .archive-session { display: grid; place-items: center; min-height: 32px; }
+.session-line .act:hover, .session-line .act:focus-visible { color: var(--accent); background: var(--sel); }
+.session-archive { margin: 4px 8px; color: var(--muted); font-size: 13px; }
+.session-archive summary { cursor: pointer; padding: 5px 0; }
+.session-archive .session-line { min-height: 32px; padding-left: 12px; }
 .agent-group { margin-bottom: 6px; }
 .specialist, .agent-brief { overflow-wrap: anywhere; min-width: 0; }
 .agent-brief summary { cursor: pointer; color: var(--accent); }

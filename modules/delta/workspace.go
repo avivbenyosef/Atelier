@@ -52,3 +52,39 @@ func StopTurn(ctx context.Context, threadID string) error {
 	confine(cmd)
 	return cmd.Run()
 }
+
+// SetThreadArchived changes the local Delta collection, not the transcript.
+// Verify the result explicitly: a missing thread is not proof of archiving.
+func SetThreadArchived(ctx context.Context, a *Adapter, id string, archive bool) error {
+	if !ValidThreadID(id) {
+		return invalidThreadID(id)
+	}
+	binary, err := a.lookup()
+	if err != nil {
+		return err
+	}
+	action := "unarchive"
+	if archive {
+		action = "archive"
+	}
+	ctx, cancel := context.WithTimeout(ctx, 15*time.Second)
+	defer cancel()
+	cmd := exec.CommandContext(ctx, binary, "thread", action, id)
+	confine(cmd)
+	if err := cmd.Run(); err != nil {
+		return err
+	}
+	active, archived, err := a.ThreadInventory(ctx)
+	if err != nil {
+		return err
+	}
+	if archive && archived[id] {
+		return nil
+	}
+	for _, thread := range active {
+		if !archive && thread.ID == id {
+			return nil
+		}
+	}
+	return fmt.Errorf("Delta did not confirm %s", action)
+}

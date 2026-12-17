@@ -10,6 +10,7 @@ import (
 	"io"
 	"math"
 	"os/exec"
+	"regexp"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -44,7 +45,15 @@ var (
 	ErrRelayUnavailable = errors.New("cannot start Atelier producer")
 	ErrRelayRejected    = errors.New("Delta rejected agent delivery")
 	ErrDeliveryUnknown  = errors.New("delivery not confirmed")
+	relayCodePattern    = regexp.MustCompile(`^[A-Za-z][A-Za-z0-9_.-]{0,63}$`)
 )
+
+// Only expose a bounded machine code. CLI messages and stderr may include
+// private prompt text or thread metadata.
+type RelayRejection struct{ Code string }
+
+func (e *RelayRejection) Error() string { return ErrRelayRejected.Error() + " (" + e.Code + ")" }
+func (e *RelayRejection) Unwrap() error { return ErrRelayRejected }
 
 func relayCommand(ctx context.Context, input string, result any, args ...string) error {
 	cmd := exec.CommandContext(ctx, "delta", append([]string{"--json"}, args...)...)
@@ -248,7 +257,13 @@ func (r *Relay) send(ctx context.Context, ws Workspace, destination, text string
 		}
 	}
 	err = relayCommand(ctx, text, &receipt, "thread", "send", destination, "--from", p.thread)
-	if err != nil && receipt.Error != nil {
+	if receipt.Error != nil {
+		if receipt.Message != "" {
+			return ErrDeliveryUnknown
+		}
+		if relayCodePattern.MatchString(receipt.Error.Code) {
+			return &RelayRejection{Code: receipt.Error.Code}
+		}
 		return ErrRelayRejected
 	}
 	if err != nil || receipt.Operation != "sent" || receipt.ID != destination ||

@@ -12,6 +12,8 @@ import (
 	c "engineering.local/packages/contracts"
 )
 
+var ErrTemplateHistory = fmt.Errorf("%w: template has unreconciled history", c.ErrDeltaUnavailable)
+
 // CreateTemplate creates a local Delta thread without a prompt or a project
 // and verifies the persisted result. A nonempty ID with an error denotes a
 // partial result, not a usable template.
@@ -33,7 +35,7 @@ func CreateTemplate(ctx context.Context, a *Adapter, title string) (string, erro
 	if err != nil {
 		return id, err
 	}
-	return id, cli.validateTemplate(a.cfg, id, false)
+	return id, cli.validateTemplate(a.cfg, id, false, forkContext{})
 }
 
 // ValidateTemplate checks the persisted thread's attachment inventory and
@@ -53,15 +55,28 @@ func ValidateTemplate(ctx context.Context, a *Adapter, id string, personal bool)
 	if err != nil {
 		return err
 	}
-	return (projectCLI{ctx, binary}).validateTemplate(a.cfg, id, personal)
+	return (projectCLI{ctx, binary}).validateTemplate(a.cfg, id, personal, forkContext{})
 }
 
-// CreateSession forks a template unless a native model is explicitly selected.
+// CreateSession forks a native subthread unless a model is explicitly selected.
 // Delta only accepts --model on create, not fork. Both paths optionally attach
 // an isolated worktree after verifying the session. Checks are snapshots, not
 // a lock on the source or fork. No failed step is retried or rolled back; a
 // returned ID with an error identifies a partial session.
 func CreateSession(ctx context.Context, a *Adapter, templateID, projectID, title, model string, personal bool) (string, error) {
+	return provisionSession(ctx, a, templateID, projectID, title, model, personal, "")
+}
+
+// ResumeSession never forks or sends. An explicit retry must still prove
+// that the partial thread is an empty, active child of this template.
+func ResumeSession(ctx context.Context, a *Adapter, templateID, projectID, title, child string, personal bool) (string, error) {
+	if !ValidThreadID(child) || child == templateID {
+		return "", invalidThreadID(child)
+	}
+	return provisionSession(ctx, a, templateID, projectID, title, "", personal, child)
+}
+
+func provisionSession(ctx context.Context, a *Adapter, templateID, projectID, title, model string, personal bool, existing string) (string, error) {
 	if model != "" && !ValidModelID(model) {
 		return "", fmt.Errorf("%w: invalid Delta model", c.ErrInvalid)
 	}
@@ -85,26 +100,49 @@ func CreateSession(ctx context.Context, a *Adapter, templateID, projectID, title
 		return "", err
 	}
 	cli := projectCLI{ctx, binary}
-	var id string
+	id := existing
+	var fork forkContext
 	if model != "" {
 		id, err = cli.createThread(a.cfg, title, model)
 	} else {
-		if err := cli.validateTemplate(a.cfg, templateID, personal); err != nil {
-			return "", fmt.Errorf("source template: %w", err)
+		fork.root = templateID
+		if err := cli.validateTemplate(a.cfg, templateID, personal, fork); err != nil {
+			return id, fmt.Errorf("source template: %w", err)
 		}
-		id, err = cli.forkThread(templateID, title)
+		if id == "" {
+			id, err = cli.forkSubthread(templateID, title)
+		}
 	}
 	if err != nil {
 		return id, err
 	}
-	if err := cli.validateTemplate(a.cfg, id, personal); err != nil {
+	if model == "" {
+		root, branches, err := a.ThreadTree(ctx, id)
+		child := false
+		fork.siblings = make(map[string]bool)
+		for _, b := range branches {
+			if b.ParentID != templateID || b.AgentSpawned {
+				continue
+			}
+			if b.ID == id {
+				child = !b.Archived
+			} else {
+				// Older sessions leave creation markers even after archiving.
+				fork.siblings[b.ID] = true
+			}
+		}
+		if err != nil || root != templateID || !child {
+			return id, projectStepError("could not verify the new session under its Delta template", err)
+		}
+	}
+	if err := cli.validateTemplate(a.cfg, id, personal, fork); err != nil {
 		return id, fmt.Errorf("session thread: %w", err)
 	}
 	return id, cli.attachCheckout(id, checkout)
 }
 
-func (cli projectCLI) forkThread(sourceID, title string) (string, error) {
-	args := []string{"thread", "fork", sourceID}
+func (cli projectCLI) forkSubthread(sourceID, title string) (string, error) {
+	args := []string{"thread", "fork", sourceID, "--subthread"}
 	title = strings.TrimSpace(title)
 	if strings.HasPrefix(title, "-") {
 		args = append(args, "--name="+title)
@@ -114,14 +152,20 @@ func (cli projectCLI) forkThread(sourceID, title string) (string, error) {
 	body, err := cli.run(projectWriteTimeout, args...)
 	fields := inspectObject(body)
 	id := fields.text("thread_id")
-	if !ValidThreadID(id) || id == sourceID {
-		return "", projectStepError("Delta did not confirm a distinct thread fork", err)
+	if failure := inspectObject(fields["error"]); failure.text("reason") == "storage" &&
+		strings.Contains(failure.text("message"), "unreconciled shared history") && id == "" {
+		return "", ErrTemplateHistory
 	}
+	if !ValidThreadID(id) || id == sourceID {
+		return "", projectStepError("Delta did not confirm a distinct subthread. Check the template in Delta", err)
+	}
+	// Delta 0.33 reports a subthread as "created", not "forked". Never
+	// accept a top-level fork or an existing thread as a new session.
 	if err != nil || !fields.nullOrAbsent("error") ||
 		(fields["source_thread_id"] != nil && fields.text("source_thread_id") != sourceID) ||
-		(fields["operation"] != nil && fields.text("operation") != "forked") ||
-		(fields["status"] != nil && fields.text("status") != "forked") {
-		return id, projectStepError("Delta reported incomplete thread fork", err)
+		fields.text("operation") != "created" || string(fields["created"]) != "true" ||
+		!fields.referencesRoot(sourceID) {
+		return id, projectStepError("Delta did not confirm creation under the requested template", err)
 	}
 	return id, nil
 }
@@ -184,7 +228,13 @@ func (a *Adapter) checkPersonalAccess(ctx context.Context, id string, allowSynce
 	return fmt.Errorf("%w: cannot verify personal thread access", c.ErrInvalid)
 }
 
-func (cli projectCLI) validateTemplate(cfg Config, id string, personal bool) error {
+// Empty for pristine threads. Only native sessions have verified siblings.
+type forkContext struct {
+	root     string
+	siblings map[string]bool
+}
+
+func (cli projectCLI) validateTemplate(cfg Config, id string, personal bool, fork forkContext) error {
 	status, err := cli.threadStatus(cfg, id)
 	if err != nil {
 		return err
@@ -217,6 +267,12 @@ func (cli projectCLI) validateTemplate(cfg Config, id string, personal bool) err
 			return ready
 		}
 		switch kind {
+		case "item":
+			// Delta 0.33 records the fork itself as a closed item on
+			// both sides. Never skip a message, draft or tool call.
+			if live || !frame.forkEvent(id, fork) {
+				return false
+			}
 		case "live":
 			if live || !frame.only("type") {
 				return false
@@ -246,12 +302,12 @@ func (cli projectCLI) validateTemplate(cfg Config, id string, personal bool) err
 				return false
 			}
 		case "children":
-			if !live || !frame.only("type", "children") || !frame.emptyArray("children") {
+			if !live || !frame.only("type", "children") || !frame.validChildren(id, fork.root == id) {
 				return false
 			}
 			children = true
 		default:
-			return false // Includes items, comments, drafts, errors and unknown frames.
+			return false // Includes comments, drafts, errors and unknown frames.
 		}
 		return !(live && idle && children)
 	})
@@ -259,6 +315,56 @@ func (cli projectCLI) validateTemplate(cfg Config, id string, personal bool) err
 		return projectStepError("could not confirm an empty, idle Delta thread replay", ctx.Err())
 	}
 	return nil
+}
+
+func (frame inspectedObject) forkEvent(id string, fork forkContext) bool {
+	if fork.root == "" || !frame.only("type", "item") {
+		return false
+	}
+	item := inspectObject(frame["item"])
+	if !item.only("id", "kind", "after_id", "turn_id", "author", "created_at", "open", "content") ||
+		item.text("kind") != "subthread_event" || string(item["open"]) != "false" ||
+		!item.nullOrAbsent("turn_id") || !item.nullOrAbsent("author") {
+		return false
+	}
+	content := inspectObject(item["content"])
+	related := content.text("thread_id")
+	if !content.only("thread_id", "event", "text") || !ValidThreadID(related) || related == id {
+		return false
+	}
+	if content.text("event") == "created" {
+		// A child inherits the root's earlier creation events, not the
+		// conversations in the siblings those events point to.
+		return id == fork.root || fork.siblings[related]
+	}
+	return content.text("event") == "forked-from" && related == fork.root
+}
+
+// Only a previously registered template can already have session children.
+// Their metadata is not conversation content. New templates and newly
+// provisioned sessions must still be empty leaves.
+func (fields inspectedObject) validChildren(root string, boundRoot bool) bool {
+	if !boundRoot {
+		return fields.emptyArray("children")
+	}
+	var children []json.RawMessage
+	if json.Unmarshal(fields["children"], &children) != nil || children == nil {
+		return false
+	}
+	for _, raw := range children {
+		child := inspectObject(raw)
+		id := child.text("thread_id")
+		if child.text("kind") != "subthread" || !ValidThreadID(id) || id == root ||
+			!child.referencesRoot(root) {
+			return false
+		}
+	}
+	return true
+}
+
+func (fields inspectedObject) referencesRoot(root string) bool {
+	parent, suffix, ok := strings.Cut(fields.text("reference"), "#s=")
+	return ok && parent == root && suffix != ""
 }
 
 func (fields inspectedObject) emptyProducer(id string) bool {

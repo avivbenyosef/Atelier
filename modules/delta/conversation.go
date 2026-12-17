@@ -44,11 +44,12 @@ func (a *Adapter) WatchConversation(ctx context.Context, threadID string, publis
 
 // ChatMessage is the visible subset for Atelier, not the HQ manager preview.
 type ChatMessage struct {
-	ID     string `json:"id"`
-	Kind   string `json:"kind"`
-	Author string `json:"author"`
-	Text   string `json:"text"`
-	Open   bool   `json:"open"`
+	ID           string `json:"id"`
+	Kind         string `json:"kind"`
+	Author       string `json:"author"`
+	Text         string `json:"text"`
+	Open         bool   `json:"open"`
+	AwaitingTurn bool   `json:"awaitingTurn,omitempty"`
 }
 
 // LiveSnapshot is the recent Atelier conversation and the latest explicit turn
@@ -73,9 +74,10 @@ func (a *Adapter) WatchLive(ctx context.Context, threadID string, publish func(L
 }
 
 type conversationItem struct {
-	ID     string `json:"id"`
-	Kind   string `json:"kind"`
-	Open   *bool  `json:"open"`
+	ID     string          `json:"id"`
+	Kind   string          `json:"kind"`
+	Open   *bool           `json:"open"`
+	TurnID json.RawMessage `json:"turn_id"`
 	Author struct {
 		Name string `json:"name"`
 	} `json:"author"`
@@ -112,14 +114,10 @@ func (item conversationItem) project(view conversationView) (ChatMessage, bool) 
 			return ChatMessage{}, false
 		}
 		msg.Author = item.Content.Sender
-		msg.Text = strings.TrimSpace(item.Content.Text)
-		// Delta 0.32 wraps forwarded text in a two-line agent envelope.
-		// Keep unfamiliar formats intact instead of guessing attribution.
-		if header, body, ok := strings.Cut(msg.Text, ">\n"); ok &&
-			strings.HasPrefix(header, "Received agent message: ") &&
-			strings.Contains(header, "\n<agent-message ") && strings.HasSuffix(body, "\n</agent-message>") {
-			msg.Text = strings.TrimSuffix(body, "\n</agent-message>")
-		}
+		// A relay item can be persisted before Delta assigns it to a turn.
+		// An omitted field on older CLI versions is not evidence of that.
+		msg.AwaitingTurn = view == liveView && msg.Author == "Atelier" && string(item.TurnID) == "null"
+		msg.Text = forwardedText(item.Content.Text, msg.Author)
 	case "tool_call":
 		if view != liveView {
 			return ChatMessage{}, false
@@ -130,6 +128,34 @@ func (item conversationItem) project(view conversationView) (ChatMessage, bool) 
 	}
 	msg.Text = clipText(msg.Text, maxMessageText, "…")
 	return msg, msg.Text != ""
+}
+
+// A completed relay item can carry an activity summary before the envelope.
+// Strip only the outer transport markup, never matching text inside the body.
+func forwardedText(raw, sender string) string {
+	text := strings.TrimSpace(strings.ReplaceAll(raw, "\r\n", "\n"))
+	envelope := text
+	if sender == "Atelier" {
+		if summary, ok := strings.CutPrefix(text, "Exchanged an agent message, thought"); ok {
+			envelope = strings.TrimSpace(summary)
+			// Some activity summaries flatten the header and body to a
+			// single line. Don't strip a bare header from ordinary text.
+			if body, ok := strings.CutPrefix(envelope, "Received agent message: Atelier "); ok &&
+				!strings.ContainsAny(body, "\r\n") && !strings.Contains(body, "<agent-message") && strings.TrimSpace(body) != "" {
+				return body
+			}
+		}
+	}
+	header, rest, ok := strings.Cut(envelope, "\n")
+	if !ok || !strings.HasPrefix(header, "Received agent message: ") {
+		return text
+	}
+	tag, body, ok := strings.Cut(rest, "\n")
+	if !ok || !strings.HasPrefix(tag, "<agent-message ") || !strings.HasSuffix(tag, ">") ||
+		!strings.HasSuffix(body, "\n</agent-message>") {
+		return text
+	}
+	return strings.TrimSuffix(body, "\n</agent-message>")
 }
 
 func clipText(text string, limit int, suffix string) string {

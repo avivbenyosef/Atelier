@@ -38,6 +38,38 @@ func TestChatKeepsForwardedRequestsSeparateFromReplies(t *testing.T) {
 	}
 }
 
+func TestForwardedTextSurvivesTurnAssignment(t *testing.T) {
+	f := newFake(t)
+	const body = "Keep this line\n\nReceived agent message: part of my example"
+	frame := func(text string, turnID any) string {
+		event, _ := json.Marshal(map[string]any{"type": "item", "item": map[string]any{
+			"id": "same", "kind": "cross_agent_message", "open": false, "turn_id": turnID,
+			"content": map[string]string{"sender": "Atelier", "text": text},
+		}})
+		return string(event)
+	}
+	envelope := "Received agent message: Atelier\n<agent-message from=\"Atelier\">\n" + body + "\n</agent-message>"
+	f.watch("chat", 1, false, ready(), frame(body, nil), rec("live"),
+		frame("Exchanged an agent message, thought\n"+strings.ReplaceAll(envelope, "\n", "\r\n"), "turn"),
+		ready(), frame(envelope, "turn"), rec("live"),
+		frame("Exchanged an agent message, thought Received agent message: Atelier Keep this line", "turn"))
+	count := 0
+	err := newAdapter(t, delta.Config{}).WatchLive(t.Context(), "chat", func(s delta.LiveSnapshot) error {
+		want := body
+		if count == 3 {
+			want = "Keep this line"
+		}
+		if len(s.Messages) != 1 || s.Messages[0].Text != want || s.Messages[0].ID != "same" {
+			t.Fatalf("relay wrapper changed the message: %+v", s.Messages)
+		}
+		count++
+		return nil
+	})
+	if err != nil || count != 4 {
+		t.Fatalf("got %d snapshots, err: %v", count, err)
+	}
+}
+
 func TestConversationReplaysOnceAndOnlyPublishesClosedMessages(t *testing.T) {
 	f := newFake(t)
 	records := []string{`{"type":"ready"}`}
@@ -70,6 +102,24 @@ func TestConversationReplaysOnceAndOnlyPublishesClosedMessages(t *testing.T) {
 	if snapshots[0][0].Text != "line 2" || snapshots[0][11].Text != "line 13" ||
 		snapshots[1][11].Text != "reply" || snapshots[2][11].Text != "edited" || snapshots[2][10].Text != "line 13" {
 		t.Fatal("private, partial or duplicate item in conversation")
+	}
+}
+
+func TestRelayMessageCanArriveWithoutStartingATurn(t *testing.T) {
+	f := newFake(t)
+	f.watch("atelier", 1, false, ready(),
+		`{"type":"item","item":{"id":"m","kind":"cross_agent_message","open":false,"turn_id":null,"content":{"sender":"Atelier","text":"Hello"}}}`,
+		rec("live"), turn("idle"),
+		`{"type":"item","item":{"id":"m","kind":"cross_agent_message","open":false,"turn_id":"t1","content":{"sender":"Atelier","text":"Hello"}}}`,
+		turn("running"),
+	)
+	var waiting []bool
+	err := newAdapter(t, delta.Config{}).WatchLive(t.Context(), "atelier", func(snapshot delta.LiveSnapshot) error {
+		waiting = append(waiting, snapshot.Messages[0].AwaitingTurn)
+		return nil
+	})
+	if err != nil || !reflect.DeepEqual(waiting, []bool{true, true, false, false}) {
+		t.Fatalf("waiting states: %v, err: %v", waiting, err)
 	}
 }
 

@@ -11,6 +11,16 @@ CREATE TABLE IF NOT EXISTS atelier_agents (
 	UNIQUE (org, template)
 ) STRICT;
 
+-- Keep former roots out of ordinary chat and reference discovery. No
+-- conversation, session or memory is moved when replacing a template.
+CREATE TABLE IF NOT EXISTS atelier_retired_templates (
+	org TEXT NOT NULL,
+	template TEXT NOT NULL,
+	agent_id TEXT NOT NULL,
+	PRIMARY KEY (org, template),
+	FOREIGN KEY (org, agent_id) REFERENCES atelier_agents (org, id)
+) STRICT;
+
 CREATE TABLE IF NOT EXISTS atelier_agent_versions (
 	org          TEXT NOT NULL,
 	agent_id     TEXT NOT NULL,

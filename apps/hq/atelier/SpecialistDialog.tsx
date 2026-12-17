@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react"
+import { MemoryProfile } from "./MemoryProfile"
 import { Picker } from "./Picker"
 import { write, type Model, type Specialist, type Thread } from "./workspace"
 
@@ -92,7 +93,7 @@ export function SpecialistDialog({ scope, profile, threads, models, close, saved
         <div className="next">
           <strong>Model · {profile.model || "Use template"}</strong>
           <p>{profile.model ? "New sessions use this Delta model instead of the template." :
-            "Choose the agent and model in Delta. Keep the template empty, with no draft or attached project."}
+            "Configure the agent and model in Delta. Keep the template empty. New sessions are subthreads and inherit its sharing."}
             {personal && " Keep the template local and sessions private."}</p>
           <a href={`delta://thread/${profile.template}`}>Configure in Delta ↗</a>
         </div>
@@ -101,6 +102,7 @@ export function SpecialistDialog({ scope, profile, threads, models, close, saved
           <summary>v{v.version} · {v.name} · {v.role} · {v.model || "Use template"}</summary>
           <p className="hint">{v.approvedAt && new Date(v.approvedAt).toLocaleString()} · {v.approvedBy === scope ? "You" : "Another member"}</p><pre>{v.instructions}</pre>
         </details>) : <button className="btn ghost" type="button" onClick={loadHistory}>Version history</button>}
+        <MemoryProfile scope={scope} agent={profile.id} />
         <button type="button" className="btn primary" onClick={() => start(profile)}>New session</button>
       </> : review ? <>
         <strong>Approve {audience.toLowerCase()} identity · v{(profile?.version ?? 0) + 1}</strong>
@@ -131,7 +133,7 @@ export function SpecialistDialog({ scope, profile, threads, models, close, saved
             choices={[{ id: "default", name: "Use template" }, ...choices]}
             onChange={id => setModel(id === "default" ? "" : id)} />
           <p className="hint">{model ? "New sessions start fresh with this Delta model and AGENT.md instead of forking the template." :
-            "New sessions inherit the template’s agent and model."} <a href={`delta://thread/${profile.template}`}>Configure external agents in Delta ↗</a></p>
+            "New subthreads inherit the template’s agent, model and sharing."} <a href={`delta://thread/${profile.template}`}>Configure external agents in Delta ↗</a></p>
         </>}
         <label>AGENT.md<textarea required rows={6} maxLength={16000} placeholder="How should this agent work?"
           value={instructions} onChange={e => setInstructions(e.target.value)} /></label>
@@ -144,7 +146,7 @@ export function SpecialistDialog({ scope, profile, threads, models, close, saved
           {link && <Picker label="Template" value={template} onChange={setTemplate} disabled={!candidates.length}
             choices={candidates.map(t => ({ id: t.id, name: t.title, detail: t.id.slice(0, 12) }))}
             placeholder={candidates.length ? "Choose an empty Delta thread" : "No available threads"} />}
-          <p className="hint">{link ? "Only empty, projectless threads can be linked." : "Configure the model in Delta after saving."}</p>
+          <p className="hint">{link ? "Choose an empty top-level thread without projects or subthreads." : "Configure the model in Delta after saving."}</p>
         </>}
         <button type="submit" className="btn primary" disabled={!valid}>Review identity</button>
       </form>}

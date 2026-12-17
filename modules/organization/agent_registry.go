@@ -48,6 +48,9 @@ func NewAgentRegistry(ctx context.Context, db *sql.DB) (*AgentRegistry, error) {
 	if _, err := tx.ExecContext(ctx, agentRegistrySchema); err != nil {
 		return nil, fmt.Errorf("initialize agent registry: %w", err)
 	}
+	if _, err := tx.ExecContext(ctx, agentMemorySchema); err != nil {
+		return nil, fmt.Errorf("initialize agent memory: %w", err)
+	}
 	// NULL preserves the audience of existing organization profiles.
 	var hasOwner bool
 	if err := tx.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM pragma_table_info('atelier_agents') WHERE name='owner_scope')`).Scan(&hasOwner); err != nil {
@@ -133,6 +136,9 @@ func (r *AgentRegistry) ThreadRules(ctx context.Context, org, actor string) (map
 	rows, err := r.db.QueryContext(ctx, `
 		SELECT template, owner_scope, 1 FROM atelier_agents WHERE org=? OR owner_scope IS NOT NULL
 		UNION ALL
+		SELECT t.template, a.owner_scope, 1 FROM atelier_retired_templates t
+		JOIN atelier_agents a ON a.org=t.org AND a.id=t.agent_id
+		UNION ALL
 		SELECT s.thread_id, a.owner_scope, 0 FROM atelier_agent_sessions s
 		JOIN atelier_agents a ON a.org=s.org AND a.id=s.agent_id WHERE a.org=? OR a.owner_scope IS NOT NULL`, org, org)
 	if err != nil {
@@ -182,7 +188,8 @@ func (r *AgentRegistry) Create(ctx context.Context, org, actor string, p Profile
 		INSERT INTO atelier_agents (org, id, template, owner_scope)
 		SELECT ?, ?, ?, ? WHERE NOT EXISTS (
 			SELECT 1 FROM atelier_agent_sessions WHERE org = ? AND thread_id = ?
-		) ON CONFLICT DO NOTHING`, org, p.ID, p.Template, owner, org, p.Template)
+			UNION ALL SELECT 1 FROM atelier_retired_templates WHERE template = ?
+		) ON CONFLICT DO NOTHING`, org, p.ID, p.Template, owner, org, p.Template, p.Template)
 	if err != nil {
 		return Profile{}, err
 	}
@@ -202,6 +209,40 @@ func (r *AgentRegistry) Create(ctx context.Context, org, actor string, p Profile
 		return Profile{}, err
 	}
 	return p, nil
+}
+
+// ReplaceTemplate rotates only the root, never the agent identity. Compare
+// the reviewed binding and version in the same write that claims the new ID.
+func (r *AgentRegistry) ReplaceTemplate(ctx context.Context, org, actor string, p Profile, next string) error {
+	if c.Blank(org) || c.Blank(actor) || c.Blank(next) || next == p.Template {
+		return c.ErrInvalid
+	}
+	tx, err := r.db.BeginTx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+	result, err := tx.ExecContext(ctx, `
+		UPDATE atelier_agents AS a SET template = ?
+		WHERE a.org = ? AND a.id = ? AND a.template = ? AND (a.owner_scope IS NULL OR a.owner_scope = ?)
+		AND `+latestAgentVersion+` = ?
+		AND NOT EXISTS (SELECT 1 FROM atelier_agent_sessions WHERE thread_id = ?)
+		AND NOT EXISTS (SELECT 1 FROM atelier_agents WHERE template = ?)
+		AND NOT EXISTS (SELECT 1 FROM atelier_retired_templates WHERE template = ?)`,
+		next, org, p.ID, p.Template, actor, p.Version, next, next, next)
+	if err != nil {
+		return err
+	}
+	if n, err := result.RowsAffected(); err != nil {
+		return err
+	} else if n != 1 {
+		return c.ErrConflict
+	}
+	if _, err := tx.ExecContext(ctx, `INSERT INTO atelier_retired_templates (org, template, agent_id)
+		VALUES (?, ?, ?)`, org, p.Template, p.ID); err != nil {
+		return err
+	}
+	return tx.Commit()
 }
 
 // Update appends a version only if p.Version is still current. The template
@@ -307,8 +348,9 @@ func (r *AgentRegistry) Bind(ctx context.Context, org, actor string, s Session) 
 		WHERE v.org = ? AND v.agent_id = ? AND v.version = ?
 		AND (a.owner_scope IS NULL OR a.owner_scope = ?)
 		AND NOT EXISTS (SELECT 1 FROM atelier_agents WHERE org = v.org AND template = ?)
+		AND NOT EXISTS (SELECT 1 FROM atelier_retired_templates WHERE template = ?)
 		ON CONFLICT (org, thread_id) DO NOTHING`,
-		s.ThreadID, s.Title, org, s.AgentID, s.Version, actor, s.ThreadID)
+		s.ThreadID, s.Title, org, s.AgentID, s.Version, actor, s.ThreadID, s.ThreadID)
 	if err != nil {
 		return err
 	}
@@ -329,6 +371,11 @@ func (r *AgentRegistry) Bind(ctx context.Context, org, actor string, s Session) 
 			return fmt.Errorf("agent %q version %d: %w", s.AgentID, s.Version, c.ErrNotFound)
 		}
 		return fmt.Errorf("thread %q is already in use: %w", s.ThreadID, c.ErrConflict)
+	}
+	if _, err := tx.ExecContext(ctx, `
+		INSERT INTO atelier_session_creators (org, thread_id, creator_scope) VALUES (?, ?, ?)`,
+		org, s.ThreadID, actor); err != nil {
+		return err
 	}
 	return tx.Commit()
 }

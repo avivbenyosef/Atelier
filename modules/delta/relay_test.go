@@ -85,7 +85,9 @@ case "$*" in
     cat >> "$thread/sent"
     case "$MODE" in
       lost) exit 1 ;;
-      rejected) echo '{"error":{"code":"unavailable"}}'; exit 1 ;;
+      rejected) echo '{"error":{"code":"unavailable","message":"private text"}}'; exit 1 ;;
+      unsafe-code) echo '{"error":{"code":"private text"}}'; exit 1 ;;
+      mixed-receipt) echo '{"message_id":"m","error":{"code":"unavailable"}}'; exit 1 ;;
       superseded|interrupted) touch "$thread/sending"; exec sleep 60 ;;
       *) printf '{"operation":"sent","thread_id":"target","sender_thread_id":"%s","message_id":"m"}\n' "$thread" ;;
     esac ;;
@@ -114,6 +116,23 @@ func readRelayFile(t *testing.T, dir string, path ...string) string {
 	return string(b)
 }
 
+func TestRelayPreservesMentionMarkdown(t *testing.T) {
+	dir := fakeRelayCLI(t)
+	t.Setenv("MODE", "success")
+	var relay delta.Relay
+	defer relay.Close()
+	const text = "> Reviewer:\n> Check the earlier result.\n\n" +
+		"Compare [Session \\[QA\\]](delta://thread/session) and [Helper](delta://thread/subagent), then see " +
+		"[QA](#atelier-agent/agt_QA)."
+	if err := relay.SendChecked(t.Context(), "target", text, func(context.Context) error { return nil }); err != nil {
+		t.Fatal(err)
+	}
+	relayID := strings.TrimSpace(readRelayFile(t, dir, "creates"))
+	if got := readRelayFile(t, dir, relayID, "sent"); got != text {
+		t.Fatalf("relay stdin = %q, want %q", got, text)
+	}
+}
+
 func TestRelayBlocksChangedAudienceBeforeDelivery(t *testing.T) {
 	dir := fakeRelayCLI(t)
 	t.Setenv("MODE", "success")
@@ -139,6 +158,8 @@ func TestRelay(t *testing.T) {
 	}{
 		{"success", nil, true, false},
 		{"rejected", delta.ErrRelayRejected, true, false},
+		{"unsafe-code", delta.ErrRelayRejected, true, false},
+		{"mixed-receipt", delta.ErrDeliveryUnknown, true, false},
 		{"lost", delta.ErrDeliveryUnknown, true, false},
 		{"fenced", delta.ErrRelayUnavailable, false, false},
 		{"lost-title", delta.ErrRelayUnavailable, false, true},
@@ -154,8 +175,14 @@ func TestRelay(t *testing.T) {
 			var relay delta.Relay
 			defer relay.Close()
 			const text = "--not-an-option\nSecond line\n"
-			if err := relay.Send(t.Context(), "target", text); err != tc.want {
+			err := relay.Send(t.Context(), "target", text)
+			if !errors.Is(err, tc.want) {
 				t.Fatalf("got %v, want %v", err, tc.want)
+			}
+			var rejection *delta.RelayRejection
+			if errors.As(err, &rejection) != (tc.mode == "rejected") ||
+				(rejection != nil && rejection.Code != "unavailable") {
+				t.Fatalf("unexpected rejection details: %v", err)
 			}
 			created := readRelayFile(t, dir, "creates")
 			thread := strings.TrimSpace(created)

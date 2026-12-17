@@ -5,8 +5,8 @@ private information or unassigned skills into another context.
 
 [Agent design](AGENT_DESIGN.md) defines the rules. Members can create
 personal or organization agents in the current organization. Only the
-creator can configure a personal agent. Learning with audience-scoped
-history and undo remains planned.
+creator can configure a personal agent. Local sessions now support private
+lessons, history and undo. Shared-audience learning remains planned.
 
 ## A. Verify feasibility before building management screens
 
@@ -15,16 +15,18 @@ two simulated identities, audience checks, consultation, skill flags and
 undo. This fixture is independent of chat. The user confirmed that a manual
 fork retained Claude Agent and its model. Automated provisioning across
 repositories, runtime isolation and sender verification still require live
-checks. Live agent memory and skill provisioning are disabled.
+checks. [Private memory](README.md#try-private-memory) is handled by Atelier,
+not injected into Delta. Skill provisioning is disabled.
 
 Use synthetic data and offline fixtures first. Live experiments need
 explicit approval, disposable threads and non-sensitive repositories.
 Record each result as verified, unsupported or unknown for the tested runtime.
 
 1. **Identity and runtime.** Configure an empty, projectless Claude Agent
-   template. Fork two independent threads, attach different worktrees and
+   template. Fork two native subthreads, attach different worktrees and
    check the effective agent and model on first reply. Verify no history,
-   files or subsequent edits cross between them or alter the template.
+   files or subsequent edits cross between them or alter the template's
+   conversation. Subthreads share the root's audience, not a privacy boundary.
    If inheritance fails, keep the explicit Delta handoff.
 2. **Isolation.** Give Dex one unique memory and one skill. In the same
    worktree, Vera must not discover their names, read, search, modify or

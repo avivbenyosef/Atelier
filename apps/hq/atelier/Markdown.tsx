@@ -1,11 +1,13 @@
 import { createContext, memo, useContext } from "react"
-import ReactMarkdown, { type Components } from "react-markdown"
+import ReactMarkdown, { defaultUrlTransform, type Components } from "react-markdown"
 import rehypeHighlight from "rehype-highlight"
 import remarkGfm from "remark-gfm"
 import { MermaidDiagram } from "./MermaidDiagram"
+import { atelierAgentID, isDeltaThreadHref } from "./mentions"
 import "./highlight.css"
 
 const Source = createContext("")
+export const AgentReference = createContext<{ has: (id: string) => boolean; open: (id: string) => void } | null>(null)
 
 // Register grammars once, not on every streaming update. Leave Mermaid's
 // exact language class and unmodified source for CodeBlock.
@@ -40,15 +42,30 @@ export const MarkdownPreview = memo(function MarkdownPreview({ text }: { text: s
     remarkPlugins={[remarkGfm]}>{text}</ReactMarkdown>
 })
 
-// Keep messages inert: no embedded HTML, remote image requests or app links.
+const MessageLink: Components["a"] = ({ href, children }) => {
+  const agents = useContext(AgentReference)
+  if (href && isDeltaThreadHref(href)) {
+    return <a className="mention-link" href={href} title="Open in Delta">{children}</a>
+  }
+  const id = href && atelierAgentID(href)
+  if (id && agents?.has(id)) {
+    return <button type="button" className="mention-link" title="Open Atelier profile" aria-haspopup="dialog"
+      onClick={() => agents.open(id)}>{children}</button>
+  }
+  return href && /^https?:\/\//i.test(href)
+    ? <a href={href} target="_blank" rel="noopener noreferrer">{children}</a>
+    : <span>{children}</span>
+}
+
+// No embedded HTML, remote image requests or arbitrary app commands.
 export const Markdown = memo(function Markdown({ text }: { text: string }) {
   return <div className="markdown"><Source.Provider value={text}>
-    <ReactMarkdown skipHtml remarkPlugins={[remarkGfm]} rehypePlugins={[highlightPlugin]} components={{
+    <ReactMarkdown skipHtml remarkPlugins={[remarkGfm]} rehypePlugins={[highlightPlugin]}
+      urlTransform={(url, key) => key === "href" && isDeltaThreadHref(url) ? url : defaultUrlTransform(url)}
+      components={{
       pre: CodeBlock,
       img: ({alt}) => <span>{alt}</span>,
-      a: ({href, children}) => href && /^https?:\/\//i.test(href)
-        ? <a href={href} target="_blank" rel="noopener noreferrer">{children}</a>
-        : <span>{children}</span>,
+      a: MessageLink,
     }}>{text}</ReactMarkdown>
   </Source.Provider></div>
 })

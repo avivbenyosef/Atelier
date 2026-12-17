@@ -33,6 +33,19 @@ What we know from Delta CLI 0.32.3:
   relay name and stopping a turn. An answer doesn't prove which runner
   executed it or that the same model process stayed alive.
 
+Delta CLI 0.33.0: a disposable, empty root with a native `--subthread`
+accepted one synthetic Atelier relay prompt, started a turn and returned
+the expected reply. Both stayed local-only; the root transcript stayed empty.
+A separate copied template failed with unreconciled history. This test did
+not verify Claude Agent inheritance or guarantee that every runner starts.
+
+**Live Atelier follow-up (Delta 0.33.0):** A later Remy session inherited
+the root’s `created` events for earlier siblings. After checking those IDs
+against the Delta tree, the new-session composer created a direct child,
+delivered a synthetic prompt and displayed the expected reply. Reloading
+preserved the session and reply. This verifies the browser-to-relay path,
+not the identity of the underlying model.
+
 ## Connect the pieces we have
 
 - **Conversation UI:** reuse `apps/hq/atelier` navigation, composer, drafts,

@@ -86,6 +86,8 @@ func recordTiming(w http.ResponseWriter, phase string, start time.Time) {
 func atelierHandler(adapter *delta.Adapter, relay *delta.Relay, registry *organization.AgentRegistry) http.Handler {
 	mux := http.NewServeMux()
 	registerAgents(mux, adapter, registry)
+	registerMentions(mux, adapter, registry)
+	registerMemoryProfile(mux, registry)
 	mux.Handle("GET /", http.FileServerFS(os.DirFS("atelier/dist")))
 	mux.HandleFunc("GET /api/threads", func(w http.ResponseWriter, r *http.Request) {
 		workspace, err := delta.CurrentWorkspace(r.Context())
@@ -93,7 +95,7 @@ func atelierHandler(adapter *delta.Adapter, relay *delta.Relay, registry *organi
 			http.Error(w, "Sign in and choose a Delta organization.", 503)
 			return
 		}
-		threads, err := adapter.ListThreads(r.Context())
+		threads, archived, err := adapter.ThreadInventory(r.Context())
 		if err != nil {
 			http.Error(w, "Can't list Delta threads. Check the CLI and sign in.", 503)
 			return
@@ -115,11 +117,18 @@ func atelierHandler(adapter *delta.Adapter, relay *delta.Relay, registry *organi
 		for _, t := range threads {
 			visible[t.ID] = true
 		}
+		var archivedSessions []organization.Session
+		for _, s := range sessions {
+			rule := rules[s.ThreadID]
+			if archived[s.ThreadID] && !rule.Hidden && !rule.Template {
+				archivedSessions = append(archivedSessions, s)
+			}
+		}
 		sessions = slices.DeleteFunc(sessions, func(s organization.Session) bool { return !visible[s.ThreadID] })
 		w.Header().Set("Content-Type", "application/json")
 		_ = json.NewEncoder(w).Encode(map[string]any{
 			"scope": workspace.Scope, "threads": threads, "models": workspaceModels(workspace.Scope),
-			"agents": profiles, "sessions": sessions,
+			"agents": profiles, "sessions": sessions, "archivedSessions": archivedSessions,
 		})
 	})
 	mux.HandleFunc("GET /api/projects", func(w http.ResponseWriter, r *http.Request) {
@@ -197,6 +206,48 @@ func atelierHandler(adapter *delta.Adapter, relay *delta.Relay, registry *organi
 			return flush()
 		})
 	})
+	mux.HandleFunc("POST /api/threads/{id}/archive", func(w http.ResponseWriter, r *http.Request) {
+		ctx := r.Context()
+		ws := ctx.Value(workspaceContextKey{}).(delta.Workspace)
+		id := r.PathValue("id")
+		var input struct{ Archived *bool }
+		if !readAgentRequest(w, r, &input) {
+			return
+		}
+		if input.Archived == nil {
+			http.Error(w, "Choose archive or restore.", 400)
+			return
+		}
+		profile, _, err := registry.PinnedAgent(ctx, ws.Organization, ws.Scope, id)
+		if err != nil {
+			http.Error(w, "Agent session unavailable.", 404)
+			return
+		}
+		if *input.Archived {
+			if target(w, r, false) == "" {
+				return
+			}
+		} else {
+			_, archived, err := adapter.ThreadInventory(ctx)
+			if err != nil || !archived[id] {
+				http.Error(w, "Archived session unavailable. Refresh your list.", 409)
+				return
+			}
+			if profile.Personal && adapter.CheckPersonalSession(ctx, id) != nil {
+				http.Error(w, "Cannot confirm private session access.", 403)
+				return
+			}
+		}
+		if key, err := delta.WorkspaceKey(ctx); err != nil || key != ws.Scope {
+			http.Error(w, "Delta account or organization changed. Reload Atelier.", 409)
+			return
+		}
+		if delta.SetThreadArchived(ctx, adapter, id, *input.Archived) != nil {
+			http.Error(w, "Change not confirmed. Check Delta and refresh Atelier.", 502)
+			return
+		}
+		w.WriteHeader(http.StatusNoContent)
+	})
 	mux.HandleFunc("POST /api/threads/{id}/stop", func(w http.ResponseWriter, r *http.Request) {
 		id := target(w, r, false)
 		if id == "" {
@@ -221,15 +272,22 @@ func atelierHandler(adapter *delta.Adapter, relay *delta.Relay, registry *organi
 		}
 		recordTiming(w, "target", start)
 		ws := r.Context().Value(workspaceContextKey{}).(delta.Workspace)
+		chat, ok := prepareChat(w, r, registry, ws, id, body)
+		if !ok || chat.answerMemory(w, r, adapter, registry, ws, id) {
+			return
+		}
 		denied := errors.New("cannot confirm destination access")
 		start = time.Now()
-		err = relay.SendInWorkspace(r.Context(), ws, id, string(body), func(ctx context.Context) error {
+		err = relay.SendInWorkspace(r.Context(), ws, id, chat.wire, func(ctx context.Context) error {
 			recordTiming(w, "relay", start)
 			start = time.Now()
 			rules, err := registry.ThreadRules(ctx, ws.Organization, ws.Scope)
 			rule := rules[id]
 			if err != nil || rule.Hidden || rule.Template || (rule.Personal && adapter.CheckPersonalSession(ctx, id) != nil) {
 				return denied
+			}
+			if chat.owner && chat.intent.kind == "learned" && adapter.CheckMemoryThread(ctx, id) != nil {
+				chat.owner = false
 			}
 			key, err := delta.WorkspaceKey(ctx)
 			if err != nil || key != ws.Scope {
@@ -242,13 +300,19 @@ func atelierHandler(adapter *delta.Adapter, relay *delta.Relay, registry *organi
 		switch {
 		case err == nil:
 			recordTiming(w, "delivery", start)
+			chat.learnAfterDelivery(w, r, adapter, registry, ws, id)
 			w.WriteHeader(http.StatusNoContent)
 		case errors.Is(err, denied):
 			http.Error(w, "Access changed. Nothing sent. Check your account and thread visibility.", 403)
 		case errors.Is(err, delta.ErrRelayUnavailable):
 			http.Error(w, "Relay unavailable. Nothing sent. Copy your draft and open Delta.", 503)
 		case errors.Is(err, delta.ErrRelayRejected):
-			http.Error(w, "Delta rejected the relay. Check the thread before sending manually.", 409)
+			reason := "Delta rejected the message"
+			var rejection *delta.RelayRejection
+			if errors.As(err, &rejection) {
+				reason += " (" + rejection.Code + ")"
+			}
+			http.Error(w, reason+". Your draft is saved here.", 409)
 		default:
 			http.Error(w, "Delivery uncertain. Check Delta before retrying.", 502)
 		}

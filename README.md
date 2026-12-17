@@ -29,6 +29,14 @@ Set `ATELIER_PROJECTS_DIR` to scan a directory other than `~/Projects`.
   ID. Delta CLI 0.32.3 has no Personal Runner selector for
   `thread create` or `thread send`. To choose one, create without sending,
   open the thread in Delta and use its runner menu.
+- **Mention.** Type `@` or use the `@` button in a first message or reply.
+  Search by title, ID or type, then use ↑/↓ and Enter or click to insert.
+  Escape dismisses suggestions. Threads and sessions open in Delta; agent
+  profiles open in Atelier. Subthread and subagent labels come from the
+  current thread tree. Results use the local Delta list, not the organization
+  search index. The selected name and link are visible to everyone in the
+  destination. A reference does not copy a transcript, notify anyone, grant
+  access or start another agent.
 - **Reply.** Highlight text within a message and type, or choose **Reply to
   selection**. Escape removes the quote without clearing your draft. The
   selected passage is sent as a Markdown quote, visible to thread participants.
@@ -51,7 +59,8 @@ Set `ATELIER_PROJECTS_DIR` to scan a directory other than `~/Projects`.
 - **Diagrams.** Closed `mermaid` fences render on demand in the system color
   scheme. Incomplete blocks stay as code; invalid diagrams retain their source.
 - **Resume.** The browser stores plaintext drafts, the last thread, recent
-  model choices and unfinished creation forms locally per account and
+  model choices, recent matched relay message IDs for “You” labels,
+  and unfinished creation forms locally per account and
   organization. Don't paste secrets. Clear site data to remove local copies.
   Reopening a thread rebuilds its view from Delta without resending text.
 
@@ -63,21 +72,28 @@ Set `ATELIER_PROJECTS_DIR` to scan a directory other than `~/Projects`.
    Give Dex a role and short `AGENT.md`,
    e.g. “Review the evidence first. Ask before changing files.”
 2. Choose **New template** or **Use existing**. For the latter, select a
-   dedicated, empty Delta thread with no drafts, projects or previous work.
+   dedicated, empty top-level Delta thread with no drafts, projects,
+   subthreads or previous work.
    Review the identity and choose **Approve & save**. Atelier checks the
    CLI's worktree inventory and conversation replay on registration and
    before each fork. These checks cannot detect drafts hidden by Delta;
    verify the composer is empty and don't edit the template during setup.
 3. Open **Configure in Delta**. Set the agent and model once, without
    sending any messages. Keep the template private and empty. Once linked,
-   it can stay active or archived in Delta. Starting a session doesn't
-   change the template's archive state.
+   it can stay active or archived in Delta. Atelier does not unarchive the
+   template to create a session. Delta may restore ancestors when you
+   unarchive a session.
 4. Click **＋** beside Dex to open a draft chat. Optionally pick a project, write your
-   first message and review the briefing. Only **Send** creates the session
+   first message and optionally expand **View instructions** to review the
+   briefing. Atelier shows just your request in chat; the full briefing is
+   still visible in Delta. Only **Send** creates the session
    and starts a real turn. New templates and forks are named `Atelier · Dex`
-   in Delta; Atelier labels sessions using the first message. Sessions
-   default to independent forks, grouped under Dex in Atelier. This does not grant
-   squad members access to the thread.
+   in Delta; Atelier labels new sessions with the agent name and time so
+   a private memory request never becomes a shared picker label. Sessions
+   default to native Delta subthreads (`thread fork --subthread`) under the
+   template. Atelier verifies the parent and the new empty child before
+   attaching a project or sending a prompt. Older top-level chats stay put.
+   If Delta rejects the fork, Atelier won't silently create a separate chat.
 5. Click Dex to reopen his newest session, or his avatar for **Overview**,
    **Settings** and version history. Approving a new identity applies to
    future sessions only. The original Delta author remains on each reply.
@@ -85,6 +101,21 @@ Set `ATELIER_PROJECTS_DIR` to scan a directory other than `~/Projects`.
    Delta only supports `--model` on create, so this starts fresh threads with
    the approved briefing, not the template agent or its configuration. Choose
    **Use template** to resume forking, including for external agents.
+6. Click the archive icon beside a session to archive its thread in Delta.
+   Choose **Archived sessions → Restore** to reopen it. Archiving preserves
+   the session binding, memory history and browser draft. It does not stop
+   a running turn or delete work.
+
+**Sharing:** Delta subthreads inherit the template's sharing. Sharing that
+tree can expose multiple sessions. Use separate templates if the audience
+must differ. Do not put conversation text into a template.
+
+**Unreconciled history:** If Delta refuses to fork the template, expand
+**Replace template** in the session composer. Confirm **Create and link blank
+template**, then open the new root in Delta and select the agent and model
+without sending a message. Return to Atelier, confirm configuration and send
+the preserved draft. This keeps the same agent, memory, approved version and
+old sessions. The old template stays reserved and its sharing is unchanged.
 
 **Personal agent limits:** Atelier requires local-only templates and fresh forks.
 Once bound, a session can also be read and written after syncing if Delta
@@ -102,7 +133,31 @@ account; it cannot authenticate a person separately from other processes on
 the machine. The briefing is visible conversation text, not a system prompt
 or security boundary. Do not put secrets or private memories in it.
 If setup fails after a thread is created, inspect it in Delta before retrying.
+For an empty template fork, **Use existing session and send** rechecks the
+parent, child, access and project before linking it. It won't fork again.
+Delta's closed `created` and `forked-from` markers are not chat messages.
 Atelier never automatically deletes partial threads or retries delivery.
+
+### Try private memory
+
+1. Start a new local session and say `Remember that I prefer short summaries`.
+2. In another new local session with the same agent, ask `What do you remember?`
+3. Open the avatar → **Memory settings and history** to pause, review or undo.
+   `Forget my response preference` removes that lesson from future recall,
+   not the audit history. Undo cannot retract earlier messages.
+
+These explicit requests are answered by Atelier. Saved lessons stay in the
+local SQLite database; they are not injected into the model, the Delta
+transcript, or `@` suggestions. They are specific to an agent, account and
+organization, even for organization agents. Learning and recall require a
+verified local-only session created by that account after the memory upgrade.
+Synced, shared and older sessions can still chat but cannot use memory.
+
+Clear standalone preferences like `I prefer short summaries` and conventions
+like `Our convention is small commits` are ordinary messages sent to Delta.
+After confirmed delivery they can update the corresponding lesson. Include
+`Don't remember this` to skip learning. Quotes, mentions, code and transcript
+replay don't teach the agent. Don't put secrets in messages or lessons.
 
 **Refresh models.** The CLI's `factory models` command is for service
 accounts, not the desktop picker. Ask a Delta agent to refresh Atelier's

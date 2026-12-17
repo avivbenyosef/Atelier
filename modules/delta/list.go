@@ -36,9 +36,16 @@ type listRecord struct {
 // the CLI reports no update time. Returns ErrDeltaUnavailable when the CLI is
 // missing, fails (for example signed out) or prints something unexpected.
 func (a *Adapter) ListThreads(ctx context.Context) ([]c.ThreadChoice, error) {
+	threads, _, err := a.ThreadInventory(ctx)
+	return threads, err
+}
+
+// ThreadInventory keeps archived IDs separate from active chat targets.
+// Only explicit archive flags count; absent threads may be inaccessible.
+func (a *Adapter) ThreadInventory(ctx context.Context) ([]c.ThreadChoice, map[string]bool, error) {
 	body, err := a.metadata(ctx, "list", "--json")
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	return parseThreadList(body, a.cfg.MaxThreads)
 }
@@ -129,20 +136,25 @@ func parseProjects(body []byte, choices []c.ThreadChoice) ([]c.ProjectChoice, er
 	return out, nil
 }
 
-func parseThreadList(body []byte, limit int) ([]c.ThreadChoice, error) {
+func parseThreadList(body []byte, limit int) ([]c.ThreadChoice, map[string]bool, error) {
 	var raw []json.RawMessage
 	if err := json.Unmarshal(body, &raw); err != nil {
-		return nil, fmt.Errorf("%w: %w: not a JSON array", ErrMalformed, c.ErrDeltaUnavailable)
+		return nil, nil, fmt.Errorf("%w: %w: not a JSON array", ErrMalformed, c.ErrDeltaUnavailable)
 	}
 	type row struct {
 		choice  c.ThreadChoice
 		created time.Time
 	}
 	rows := make([]row, 0, len(raw))
+	archived := make(map[string]bool)
 	for _, r := range raw {
 		var rec listRecord
-		if json.Unmarshal(r, &rec) != nil || rec.Archived || !ValidThreadID(rec.ID) {
+		if json.Unmarshal(r, &rec) != nil || !ValidThreadID(rec.ID) {
 			continue // skip one bad element, keep the rest
+		}
+		if rec.Archived {
+			archived[rec.ID] = true
+			continue
 		}
 		title := cleanTitle(rec.Name)
 		if title == "" && rec.GeneratedTitle != nil {
@@ -172,7 +184,7 @@ func parseThreadList(body []byte, limit int) ([]c.ThreadChoice, error) {
 	for i, r := range rows {
 		choices[i] = r.choice
 	}
-	return choices, nil
+	return choices, archived, nil
 }
 
 // cleanTitle drops control characters, collapses whitespace and truncates.

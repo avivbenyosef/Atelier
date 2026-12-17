@@ -1,12 +1,28 @@
 import { renderToStaticMarkup } from "react-dom/server"
 import { expect, it, vi } from "vitest"
-import { Markdown } from "./Markdown"
+import { AgentReference, Markdown, MarkdownPreview } from "./Markdown"
 
 vi.mock("./MermaidDiagram", () => ({
   MermaidDiagram: ({ text }: { text: string }) => <figure>{text}</figure>,
 }))
 
 const render = (text: string) => renderToStaticMarkup(<Markdown text={text} />)
+
+it("opens only supported app link shapes and accessible Atelier profiles", () => {
+  const text = "[Child](delta://thread/child#m=2) [Preview](delta-dev://thread/preview) " +
+    "[Private](#atelier-agent/private) [QA](#atelier-agent/qa) [Send](delta://send/child) " +
+    "[Invite](delta://join/thread_child) [Script](javascript:alert%281%29) ![Picture](https://example.com/image)"
+  const html = renderToStaticMarkup(<AgentReference.Provider value={{ has: id => id === "qa", open: vi.fn() }}>
+    <Markdown text={text} />
+  </AgentReference.Provider>)
+  expect(html.match(/<a /g)).toHaveLength(2)
+  expect(html).toContain('href="delta://thread/child#m=2"')
+  expect(html).toContain('href="delta-dev://thread/preview"')
+  expect(html).toContain('aria-haspopup="dialog">QA</button>')
+  expect(html).toContain("<span>Private</span>")
+  expect(html).not.toContain("<img")
+  expect(renderToStaticMarkup(<MarkdownPreview text={text} />)).not.toContain("<a ")
+})
 
 it("waits for a matching closing fence, even when the diagram looks complete", () => {
   const partial = "````mermaid\nflowchart TD\n A --> B\n"
