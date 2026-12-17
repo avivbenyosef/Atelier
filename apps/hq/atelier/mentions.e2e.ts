@@ -86,6 +86,42 @@ test("archives a session only after confirmation and restores the draft", async 
   expect(sent).toEqual([])
 })
 
+test("Escape closes the mobile drawer after focus leaves its controls", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 800 })
+  await fixture(page)
+  const menu = page.getByRole("button", { name: "Conversations", exact: true })
+  await menu.click()
+  const drawer = page.locator("#live-sidebar")
+  await drawer.getByRole("heading", { name: "Agents", exact: true }).click()
+  await page.keyboard.press("Escape")
+  await expect(drawer).toHaveAttribute("inert", "")
+  await expect(menu).toBeFocused()
+})
+
+test("review opens without approving on double-click, and Edit keeps the proposed identity", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 800 })
+  await fixture(page)
+  let writes = 0
+  await page.route("**/api/agents", route => {
+    writes++
+    return route.fulfill({ status: 400, json: { error: "Unexpected approval" } })
+  })
+  await page.getByRole("button", { name: "Conversations", exact: true }).click()
+  const drawer = page.locator("#live-sidebar")
+  await expect.poll(async () => Math.abs((await drawer.boundingBox())?.x ?? Infinity)).toBeLessThan(.5)
+  await page.getByRole("button", { name: "New agent", exact: true }).click()
+  const dialog = page.getByRole("dialog", { name: "New agent", exact: true })
+  const name = dialog.getByRole("textbox", { name: "Name", exact: true })
+  await name.fill("Test agent")
+  await dialog.getByRole("textbox", { name: "Role", exact: true }).fill("Review")
+  await dialog.getByRole("textbox", { name: "AGENT.md", exact: true }).fill("Review changes.")
+  await dialog.getByRole("button", { name: "Review identity" }).dblclick({ delay: 60 })
+  await expect(dialog.getByRole("heading", { name: /^Approve personal identity/ })).toBeVisible()
+  await dialog.getByRole("button", { name: "Edit", exact: true }).press("Enter")
+  await expect(name).toHaveValue("Test agent")
+  expect(writes).toBe(0)
+})
+
 test("inserts references at the caret in both new composers and restores drafts", async ({ page }) => {
   const sent = await fixture(page)
   await page.getByRole("button", { name: /New conversation/ }).click()

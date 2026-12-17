@@ -1,9 +1,11 @@
+import { ArrowDownIcon, ArrowLeftIcon, Cross2Icon, HamburgerMenuIcon, PlusIcon } from "@radix-ui/react-icons"
 import { Button } from "@ui-sdk/react/button"
 import { createContext, useContext, useEffect, useReducer, useRef, useState, type KeyboardEvent, type ReactNode, type RefObject } from "react"
 import { agentIds, humans, patterns, people, quoteText, roomId, templates, type HumanId, type Id, type Msg, type Reply, type State } from "./data"
 import { Markdown, MarkdownPreview } from "./Markdown"
 import { messageSelection } from "./messageSelection"
-import { AgentAvatar, useProfiles } from "./AgentProfile"
+import { AgentAvatar, agentColor, useProfiles } from "./AgentProfile"
+import { Segmented } from "./Segmented"
 import { TaskForm, TaskPanel, TaskWorkspace, type View } from "./TaskWorkspace"
 import {
   canRead, convById, convTitle, draftOf, inboxItems, initialState, isHuman, messagesOf, nameOf, nextAction,
@@ -24,7 +26,7 @@ const Profiles = createContext<ReturnType<typeof useProfiles> | null>(null)
 export function App({ initial }: { initial?: State }) {
   const [s, dispatch] = useReducer(reduce, initial, i => i ?? initialState())
   const [dialog, setDialog] = useState<Dialog | null>(null)
-  const profiles = useProfiles()
+  const profiles = useProfiles(undefined, agentColor)
   const [navOpen, setNavOpen] = useState(false)
   const [view, setView] = useState<View | "Inbox">("Chat")
   const composer = useRef<HTMLTextAreaElement>(null)
@@ -94,7 +96,7 @@ export function App({ initial }: { initial?: State }) {
         <NextCard next={next} current={convId} onGo={go} />
         <Sidebar s={s} viewer={viewer} selected={convId} onGo={go} />
         <div className="side-foot">
-          <Button className="btn ghost wide" onClick={() => setDialog({ kind: "squad" })}>＋ New squad</Button>
+          <Button className="btn ghost wide" onClick={() => setDialog({ kind: "squad" })}><PlusIcon aria-hidden="true" /> New squad</Button>
           <p className="hint"><kbd>Alt</kbd>+<kbd>↑↓</kbd> switch · <kbd>/</kbd> write · <kbd>Alt</kbd>+<kbd>P</kbd> change viewer</p>
           <p className="hint">Post in a squad room, then switch perspectives to reply in the same chat.</p>
         </div>
@@ -106,12 +108,12 @@ export function App({ initial }: { initial?: State }) {
           <b>Prototype</b> · Fictional data, in memory only. Nothing here runs an agent, calls Delta or is saved.
         </div>
         <header className="head">
-          <Button className="btn ghost menu" aria-label="Open squads and conversations" onClick={() => setNavOpen(true)}>☰</Button>
+          <Button className="btn ghost menu" aria-label="Open squads and conversations" onClick={() => setNavOpen(true)}><HamburgerMenuIcon aria-hidden="true" /></Button>
           <div className="head-title">
             <h1>{view === "Inbox" ? "Inbox" : `${squad?.name ?? "Private message"} · ${view === "Chat" ? convTitle(s, conv, viewer) : view}`}</h1>
             {view !== "Inbox" && <Context s={s} conv={view === "Chat" || !room ? conv : room} viewer={viewer} />}
             {view !== "Inbox" && <button className={`btn ghost ${conv.kind === "direct" ? "" : "inbox-shortcut"}`} onClick={() => setView("Inbox")}>Inbox {unread || ""}</button>}
-            {view === "Inbox" && <button className="btn ghost" onClick={() => setView("Chat")}>← Back to chat</button>}
+            {view === "Inbox" && <button className="btn ghost" onClick={() => setView("Chat")}><ArrowLeftIcon aria-hidden="true" /> Back to chat</button>}
             {inRoom && view !== "Inbox" && <div className="task-tabs">
               {(["Chat", "Board", "Queue"] as const).map(tab =>
                 <button key={tab} className="btn" aria-pressed={view === tab} onClick={() => setView(tab)}>{tab}</button>)}
@@ -214,11 +216,7 @@ function Perspective({ viewer, onChange }: { viewer: HumanId; onChange: (v: Huma
   return (
     <div className="persp" role="group" aria-label="Prototype perspective">
       <span className="eyebrow">Viewing as</span>
-      <div className="seg">
-        {humans.map(({id:h}) => (
-          <Button key={h} className="seg-btn" aria-pressed={viewer === h} onClick={() => onChange(h)}>{people[h].name}</Button>
-        ))}
-      </div>
+      <Segmented value={viewer} onChange={onChange} options={humans.map(({ id }) => ({ value: id, label: people[id].name }))} />
     </div>
   )
 }
@@ -230,7 +228,9 @@ function NextCard({ next, current, onGo }: { next: ReturnType<typeof nextAction>
       <span className="eyebrow">Next</span>
       <strong>{next.title}</strong>
       <p>{next.detail}</p>
-      {next.kind !== "none" && <Button className="btn primary" onClick={() => onGo(next.convId)}>{here ? "It's right here ↓" : "Take me there"}</Button>}
+      {next.kind !== "none" && <Button className="btn primary" onClick={() => onGo(next.convId)}>
+        {here ? <>It's right here <ArrowDownIcon aria-hidden="true" /></> : "Take me there"}
+      </Button>}
     </section>
   )
 }
@@ -531,7 +531,7 @@ function Composer({ s, convId, viewer, dispatch, refEl }: { s: State; convId: Id
   const agent = conv.participants.find(x => !people[x].human)
   const answering = conv.kind === "task" && conv.task.status === "Needs input" && (!reply || reply.messageId === conv.task.questionId)
   const target = conv.kind === "direct" ? convTitle(s,conv,viewer) : conv.kind === "agent-dm" && agent ? nameOf(agent) : conv.kind === "task" ? "the task team" : "the squad"
-  const hint = conv.kind === "direct" ? "Private message · Markdown supported." : conv.kind !== "agent-dm" ? "Markdown supported. Hover or select text → Create task."
+  const hint = conv.kind === "direct" ? "Private message · Markdown supported." : conv.kind !== "agent-dm" ? "Markdown supported. Hover or select text to create a task."
     : `Only ${conv.participants.filter(p => people[p].human).map(nameOf).join(" and ")} can read this. Replies are scripted.`
   return (
     <form className="composer" id="composer" onSubmit={e => { e.preventDefault(); send() }}>
@@ -539,7 +539,7 @@ function Composer({ s, convId, viewer, dispatch, refEl }: { s: State; convId: Id
       {draft.trim() && <details className="preview"><summary>Preview Markdown</summary><Markdown text={draft} /></details>}
       {reply && <div className="reply-preview" role="group" aria-label="Replying to">
         <Quote s={s} convId={convId} reply={reply} />
-        <button type="button" className="act" onClick={cancelReply} aria-label="Cancel reply">×</button>
+        <button type="button" className="icon-btn" onClick={cancelReply} aria-label="Cancel reply"><Cross2Icon aria-hidden="true" /></button>
       </div>}
       <textarea ref={refEl} rows={2} value={draft} placeholder={answering ? "Reply to the question…" : `Message ${target} as ${nameOf(viewer)}…`} aria-label={`Message ${target}`}
         onChange={e => dispatch({ type: "draft", convId, text: e.target.value })}
@@ -626,10 +626,9 @@ function SquadDialog({ onClose, onCreate }: { onClose: () => void; onCreate: (a:
     <Modal title="New squad" onClose={onClose}>
       <form onSubmit={e => { e.preventDefault(); if (ok) onCreate(mode === "template" ? { objective, templateId: tpl } : { objective, agentIds: picked }) }}>
         <label>What is this squad for? <input autoFocus value={objective} onChange={e => setObjective(e.target.value)} placeholder="e.g. Cut signup time in half" /></label>
-        <div className="seg" role="group" aria-label="How to choose teammates">
-          <Button className="seg-btn" type="button" aria-pressed={mode === "template"} onClick={() => setMode("template")}>From a template</Button>
-          <Button className="seg-btn" type="button" aria-pressed={mode === "pick"} onClick={() => setMode("pick")}>Choose specialists</Button>
-        </div>
+        <Segmented label="How to choose teammates" value={mode} onChange={setMode} options={[
+          { value: "template", label: "From a template" }, { value: "pick", label: "Choose specialists" },
+        ]} />
         {mode === "template" ? (
           <fieldset><legend>Template</legend>
             {templates.map(t => (

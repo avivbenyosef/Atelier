@@ -1,5 +1,8 @@
-import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type ComponentProps, type Ref } from "react"
+import { Popover, PopoverContent } from "@ui-sdk/react/popover"
+import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type ComponentProps, type ReactNode, type Ref } from "react"
+import { IconButton } from "./IconButton"
 import { insertMention, matchingMentions, mentionAt, mentionKinds, type Mention, type MentionCatalog } from "./mentions"
+import { PopupSkeleton } from "./Picker"
 import "./mentions.css"
 
 type Props = Omit<ComponentProps<"textarea">, "value" | "onChange"> & {
@@ -8,18 +11,21 @@ type Props = Omit<ComponentProps<"textarea">, "value" | "onChange"> & {
   value: string
   edit: (text: string) => void
   inputRef?: Ref<HTMLTextAreaElement>
+  grow?: boolean
+  footer?: ReactNode
 }
 
-export function MentionComposer({ scope, thread, value, edit, inputRef, onKeyDown, ...input }: Props) {
+export function MentionComposer({ scope, thread, value, edit, inputRef, onKeyDown, grow, footer, ...input }: Props) {
   const id = useId()
   const field = useRef<HTMLTextAreaElement | null>(null)
   const pending = useRef<number | null>(null)
   const [focused, setFocused] = useState(false)
+  const [composing, setComposing] = useState(false)
   const [selection, setSelection] = useState({ start: 0, end: 0 })
   const [dismissed, setDismissed] = useState(false)
   const [active, setActive] = useState(0)
   const [catalog, setCatalog] = useState<MentionCatalog | "error">()
-  const range = !input.disabled && !input.readOnly && focused && !dismissed
+  const range = !input.disabled && !input.readOnly && focused && !dismissed && !composing
     ? mentionAt(value, selection.start, selection.end) : undefined
   const open = !!range
   const query = range?.query ?? ""
@@ -48,8 +54,33 @@ export function MentionComposer({ scope, thread, value, edit, inputRef, onKeyDow
     pending.current = null
   }, [value])
 
-  useEffect(() => {
-    if (open && index >= 0) document.getElementById(optionID)?.scrollIntoView({ block: "nearest" })
+  useLayoutEffect(() => {
+    const el = field.current
+    if (grow && el && !CSS.supports("field-sizing", "content")) fit(el)
+  }, [grow, value])
+
+  useLayoutEffect(() => {
+    const el = field.current
+    if (!grow || !el || CSS.supports("field-sizing", "content")) return
+    let width = 0
+    const observer = new ResizeObserver(([entry]) => {
+      if (width === entry.contentRect.width) return
+      width = entry.contentRect.width
+      fit(el)
+    })
+    observer.observe(el)
+    return () => observer.disconnect()
+  }, [grow])
+
+  useLayoutEffect(() => {
+    const item = open && index >= 0 ? document.getElementById(optionID) : null
+    const list = item?.parentElement
+    if (!item || !list) return
+    const top = item.offsetTop
+    if (top < list.scrollTop) list.scrollTop = top
+    else if (top + item.offsetHeight > list.scrollTop + list.clientHeight) {
+      list.scrollTop = top + item.offsetHeight - list.clientHeight
+    }
   }, [open, index, optionID, query])
 
   function updateSelection(el: HTMLTextAreaElement) {
@@ -102,18 +133,20 @@ export function MentionComposer({ scope, thread, value, edit, inputRef, onKeyDow
     replace(text, prefix.length + trigger.length)
   }
 
-  return <div className="mention-compose">
+  return <div className={`mention-compose${grow ? " mention-grow" : ""}`}>
     <textarea {...input} value={value} ref={el => {
       field.current = el
       if (typeof inputRef === "function") inputRef(el)
       else if (inputRef) inputRef.current = el
     }}
-      aria-autocomplete="list" aria-describedby={`${id}-hint`}
+      aria-autocomplete="list"
       aria-controls={open ? listID : undefined}
       aria-activedescendant={open && index >= 0 ? optionID : undefined}
-      onFocus={e => { setFocused(true); updateSelection(e.currentTarget) }}
-      onBlur={() => { setFocused(false); setCatalog(undefined) }}
-      onSelect={e => updateSelection(e.currentTarget)}
+      onFocus={e => { setFocused(true); updateSelection(e.currentTarget); input.onFocus?.(e) }}
+      onBlur={e => { setFocused(false); setCatalog(undefined); input.onBlur?.(e) }}
+      onSelect={e => { updateSelection(e.currentTarget); input.onSelect?.(e) }}
+      onCompositionStart={e => { setComposing(true); input.onCompositionStart?.(e) }}
+      onCompositionEnd={e => { setComposing(false); updateSelection(e.currentTarget); input.onCompositionEnd?.(e) }}
       onChange={e => {
         setDismissed(false)
         setActive(0)
@@ -121,7 +154,7 @@ export function MentionComposer({ scope, thread, value, edit, inputRef, onKeyDow
         edit(e.currentTarget.value)
       }}
       onKeyDown={e => {
-        if (e.nativeEvent.isComposing) return
+        if (composing || e.nativeEvent.isComposing || e.keyCode === 229) return
         if (open && e.key === "Escape") {
           e.preventDefault()
           e.stopPropagation()
@@ -144,24 +177,47 @@ export function MentionComposer({ scope, thread, value, edit, inputRef, onKeyDow
         onKeyDown?.(e)
       }} />
     <div className="mention-tools">
-      <button className="btn ghost" type="button" aria-label="Insert @ reference" disabled={!!(input.disabled || input.readOnly)}
-        onMouseDown={e => e.preventDefault()} onClick={start}>@</button>
-      <span className="hint" id={`${id}-hint`}>Type @ to find references. No notifications.</span>
+      <IconButton label="Insert @ reference" tip="Reference a thread or agent profile. This does not notify anyone."
+        className="mention-trigger" aria-expanded={open} aria-controls={open ? listID : undefined}
+        aria-haspopup="listbox" disabled={!!(input.disabled || input.readOnly)}
+        onMouseDown={e => e.preventDefault()} onClick={start}>@</IconButton>
+      {footer}
     </div>
-    {open && <div className="mention-popup">
-      <div className="hint mention-status" role="status">
-        {catalog === "error" ? "References unavailable. You can still send text." :
-          !catalog ? "Finding references…" : !options.length ? "No matching references." :
-            `${options.length} references. ↑ ↓ to select, Enter to insert.`}
-        {catalog && catalog !== "error" && catalog.treeUnavailable && " Subthread details unavailable."}
-        {catalog && catalog !== "error" && catalog.partial && " Some personal sessions timed out."}
-      </div>
-      <ul id={listID} role="listbox" aria-label="Mention references">
-        {options.map((choice, i) => <li key={`${choice.kind}:${choice.id}`} id={`${listID}-${i}`} role="option"
-          aria-selected={i === index} onMouseDown={e => e.preventDefault()} onClick={() => choose(choice)}>
-          <span>{choice.label}</span><small>{mentionKinds[choice.kind]}</small>
-        </li>)}
-      </ul>
-    </div>}
+    <Popover open={open} dismissible={false}>
+      <PopoverContent className="choice-popup mention-popup" anchor={field.current} side="top" align="start"
+        sideOffset={8} collisionPadding={12} initialFocus="none" finalFocus="none"
+        render={props => <div {...props} role="presentation" tabIndex={undefined} aria-labelledby={undefined} />}
+        onMouseDown={e => e.preventDefault()}>
+        <div className={!catalog || options.length ? "sr" : "choice-note"} role="status">
+          {catalog === "error" ? "References unavailable. You can still send text." :
+            !catalog ? "Finding references…" : !options.length ? "No matching references." :
+              `${options.length} references. Use the arrow keys to select and Enter to insert.`}
+          {catalog && catalog !== "error" && catalog.treeUnavailable && " Subthread details unavailable."}
+          {catalog && catalog !== "error" && catalog.partial && " Some personal sessions timed out."}
+        </div>
+        <ul id={listID} className="choice-list mention-list" role="listbox" aria-label="Mention references"
+          hidden={!options.length && !!catalog} aria-busy={!catalog || undefined}>
+          {!catalog && <li className="mention-skeleton" aria-hidden="true"><PopupSkeleton /></li>}
+          {options.map((choice, i) => <li key={`${choice.kind}:${choice.id}`} id={`${listID}-${i}`} role="option"
+            className="choice-option" aria-selected={i === index}
+            onMouseMove={() => { if (i !== index) setActive(i) }} onClick={() => choose(choice)}>
+            <span>{choice.label}</span><small>{mentionKinds[choice.kind]}</small>
+          </li>)}
+        </ul>
+      </PopoverContent>
+    </Popover>
   </div>
+}
+
+function fit(el: HTMLTextAreaElement) {
+  const scroll = el.scrollTop
+  const parent = el.parentElement!
+  // Keep the surrounding scroller from clamping while measuring the textarea.
+  parent.style.minHeight = `${parent.offsetHeight}px`
+  el.style.overflowY = "hidden"
+  el.style.height = "0px"
+  el.style.height = `${el.scrollHeight}px`
+  el.style.overflowY = ""
+  parent.style.minHeight = ""
+  el.scrollTop = scroll
 }

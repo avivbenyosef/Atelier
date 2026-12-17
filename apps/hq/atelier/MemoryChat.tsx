@@ -1,3 +1,5 @@
+import { ChevronDownIcon } from "@radix-ui/react-icons"
+import { useId, useState, type ReactNode } from "react"
 import { briefing, draftMessage, type Draft, type Specialist } from "./workspace"
 
 export type MemoryReply = { notice: string; lessons?: string[] }
@@ -13,13 +15,23 @@ export function sendDraft(scope: string, id: string, draft: Draft, bound: boolea
   })
 }
 
-export function SessionBriefing({ agent, text }: { agent: Specialist; text: string }) {
-  return <details className="agent-brief">
-    <summary>View instructions · v{agent.version}</summary>
-    <pre>{briefing(agent, text)}</pre>
-    <p className="hint">When sent to Delta, this becomes visible in the thread, including to anyone invited later.
-      It never includes saved lessons. Memory requests are handled privately in Atelier.</p>
-  </details>
+export function SessionBriefing({ agent, text, project }: { agent: Specialist; text: string; project?: ReactNode }) {
+  const [open, setOpen] = useState(false)
+  const id = useId()
+  return <div className="agent-brief session-briefing">
+    <div className="composer-pickers">
+      {project}
+      <button type="button" className="btn ghost briefing-toggle" aria-expanded={open}
+        aria-controls={id} onClick={() => setOpen(!open)}>
+        <ChevronDownIcon aria-hidden="true" />View instructions · v{agent.version}
+      </button>
+    </div>
+    <div id={id} className="briefing-content" hidden={!open}>
+      <pre>{briefing(agent, text)}</pre>
+      <p className="hint">When sent to Delta, this becomes visible in the thread, including to anyone invited later.
+        It never includes saved lessons. Memory requests are handled privately in Atelier.</p>
+    </div>
+  </div>
 }
 
 export function AtelierMemoryReply({ result, request }: { result: MemoryReply; request: string }) {

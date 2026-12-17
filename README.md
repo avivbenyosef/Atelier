@@ -42,6 +42,7 @@ Set `ATELIER_PROJECTS_DIR` to scan a directory other than `~/Projects`.
   selected passage is sent as a Markdown quote, visible to thread participants.
 - **Send** or **⌘/Ctrl + Enter** forwards immediately. The message appears
   while sending; the live turn shows **Thinking** or **Writing** as it runs.
+  Sending or retrying a reply returns you to the latest messages.
   A failed send restores the draft. The private Atelier relay forwards as an agent, not as
   your human account. Thread participants can see it. A receipt confirms
   delivery, not execution. Check Delta before retrying any uncertain write.
@@ -74,8 +75,8 @@ Set `ATELIER_PROJECTS_DIR` to scan a directory other than `~/Projects`.
 2. Choose **New template** or **Use existing**. For the latter, select a
    dedicated, empty top-level Delta thread with no drafts, projects,
    subthreads or previous work.
-   Review the identity and choose **Approve & save**. Atelier checks the
-   CLI's worktree inventory and conversation replay on registration and
+   Review the identity, then choose **Edit** to make changes or **Approve & save**.
+   Atelier checks the CLI's worktree inventory and conversation replay on registration and
    before each fork. These checks cannot detect drafts hidden by Delta;
    verify the composer is empty and don't edit the template during setup.
 3. Open **Configure in Delta**. Set the agent and model once, without
@@ -83,11 +84,12 @@ Set `ATELIER_PROJECTS_DIR` to scan a directory other than `~/Projects`.
    it can stay active or archived in Delta. Atelier does not unarchive the
    template to create a session. Delta may restore ancestors when you
    unarchive a session.
-4. Click **＋** beside Dex to open a draft chat. Optionally pick a project, write your
-   first message and optionally expand **View instructions** to review the
+4. Click **New session with Dex** to open a draft chat. Optionally pick a
+   project, write your first message and expand **View instructions** to review the
    briefing. Atelier shows just your request in chat; the full briefing is
-   still visible in Delta. Only **Send** creates the session
-   and starts a real turn. New templates and forks are named `Atelier · Dex`
+   still visible in Delta. Focus moves to **Follow-up** when the session opens.
+   Only **Send** creates the session and starts a real turn. New templates and
+   forks are named `Atelier · Dex`
    in Delta; Atelier labels new sessions with the agent name and time so
    a private memory request never becomes a shared picker label. Sessions
    default to native Delta subthreads (`thread fork --subthread`) under the
@@ -132,7 +134,8 @@ sync across machines. The local app records approvals against the signed-in
 account; it cannot authenticate a person separately from other processes on
 the machine. The briefing is visible conversation text, not a system prompt
 or security boundary. Do not put secrets or private memories in it.
-If setup fails after a thread is created, inspect it in Delta before retrying.
+If agent setup fails after a thread is created, use **Check created thread in Delta**
+in the error footer before retrying.
 For an empty template fork, **Use existing session and send** rechecks the
 parent, child, access and project before linking it. It won't fork again.
 Delta's closed `created` and `forked-from` markers are not chat messages.

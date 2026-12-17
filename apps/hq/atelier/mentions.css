@@ -1,16 +1,13 @@
 .mention-compose { display: flex; flex-direction: column; min-width: 0; }
 .mention-compose textarea { display: block; width: 100%; }
-.mention-tools { display: flex; align-items: center; gap: 6px; }
-.mention-tools .btn { padding: 2px 7px; min-height: 26px; }
-/* Both the modal and chat composer scroll. Keep the list in their layout
-   above the field so overflow doesn't clip the first results. */
-.mention-popup { order: -1; width: min(100%, 420px); padding: 6px;
-  background: var(--panel); border: 1px solid var(--line); border-radius: 8px; box-shadow: 0 8px 28px #0005; }
-.mention-popup ul { max-height: min(220px, 25dvh); overflow-y: auto; list-style: none; margin: 0; padding: 0; }
-.mention-popup li { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; padding: 8px;
-  border-radius: 5px; cursor: pointer; overflow-wrap: anywhere; }
-.mention-popup li:hover, .mention-popup li[aria-selected="true"] { background: var(--sel); }
-.mention-popup small { flex-shrink: 0; color: var(--muted); }
-.mention-status { margin: 3px 8px; }
+.mention-tools { display: flex; align-items: center; min-width: 0; gap: 5px; }
+.icon-btn.mention-trigger { font-size: 16px; font-weight: 600; }
+.mention-trigger[aria-expanded="true"] { color: var(--accent); background: var(--hover); }
+.mention-popup.choice-popup { width: min(420px, var(--available-width), 100vw - 24px); max-height: min(230px, var(--available-height)); }
+.mention-list { position: relative; list-style: none; margin: 0; block-size: var(--choice-reserve); }
+.mention-list[hidden] { display: none; }
+.mention-popup .choice-option { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.mention-popup .choice-option span { min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.mention-popup small { flex-shrink: 0; color: var(--muted); font-size: 12px; }
 .markdown .mention-link { font-weight: 600; overflow-wrap: anywhere; }
-.markdown button.mention-link { color: var(--accent); text-decoration: underline; padding: 0; border: 0; background: none; }
+.markdown button.mention-link { color: var(--link); text-decoration: underline; padding: 0; border: 0; background: none; }
