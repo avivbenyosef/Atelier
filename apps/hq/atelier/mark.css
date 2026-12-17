@@ -1,0 +1,10 @@
+.mark {
+  display: inline-grid;
+  flex: none;
+  vertical-align: -.12em;
+  place-items: center;
+  width: 1em;
+  height: 1em;
+}
+.mark-axis { grid-area: 1 / 1; width: .82em; height: .11em; }
+.mark-stroke { display: block; height: 100%; background: currentColor; border-radius: var(--r-full); }

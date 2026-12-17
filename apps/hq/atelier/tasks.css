@@ -5,25 +5,20 @@
 .task-board { grid-template-columns: repeat(5,minmax(0,1fr)); }
 @container (max-width: 910px) { .task-board { grid-template-columns: repeat(auto-fit,minmax(min(210px,100%),1fr)); } }
 .task-queue, .run { max-width: 740px; margin: 16px auto; }
-.task-lane, .run { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 12px; min-width: 0; overflow-wrap: anywhere; }
+.task-lane, .run { background: var(--panel); border: 1px solid var(--line); border-radius: var(--r-surface); padding: 12px; min-width: 0; overflow-wrap: anywhere; }
 .run { padding: 18px; border-color: var(--line2); }
 .run h2 { margin: 4px 0; font-size: 18px; }
 .task-lane h2 { display: flex; justify-content: space-between; font-size: 13px; margin: 0 0 10px; }
 .task-lane h2 span,.task-workspace small { color: var(--muted); }
 .task-lane[data-drop=true] { border: 1px dashed var(--accent); }
-.task-card { padding: 10px; background: var(--raise); border-radius: 8px; margin-bottom: 8px; border: 1px solid var(--line2); }
+.task-card { padding: 10px; background: var(--raise); border-radius: var(--r-control); margin-bottom: 8px; border: 1px solid var(--line2); }
 .task-card[draggable=true] { cursor: grab; }
 .task-card small { display: block; margin-top: 4px; }
-.task-card p, .task-panel strong, .modal output { color: var(--warn); font-size: 12px; }
+.task-card p, .task-panel strong { color: var(--warn); font-size: 12px; }
 .task-title { border: 0; background: transparent; padding: 0; text-align: left; font-weight: 550; overflow-wrap: anywhere; }
 .task-title:hover { color: var(--accent); text-decoration: underline; }
 .task-line .act { padding: 4px; color: var(--accent); }
 .task-line .act:disabled { color: var(--faint); cursor: default; }
 .task-panel { background: var(--panel); padding: 10px 20px; border-bottom: 1px solid var(--line); max-height: 24dvh; overflow: auto; }
-.task-line input { background: var(--bg); border: 1px solid var(--line2); border-radius: 6px; padding: 5px 8px; }
+.task-line input { background: var(--bg); border: 1px solid var(--control-line); border-radius: var(--r-control); padding: 5px 8px; }
 .task-source { max-height: 8em; overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere; }
-.modal summary { cursor: pointer; }
-.modal .opt { overflow-wrap: anywhere; }
-.modal-foot { flex-wrap: wrap; }
-.actions[data-selected=true] .act { color: var(--accent-ink); white-space: nowrap; }
-.head-title { min-width: 0; overflow-wrap: anywhere; }

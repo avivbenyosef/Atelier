@@ -1,0 +1,21 @@
+.modal[data-state="open"]::backdrop {
+  opacity: 1;
+  transition: opacity 200ms var(--ease-out);
+}
+
+.modal.new-conversation[data-state="open"]::backdrop { transition-duration: 90ms; }
+
+@media (min-width: 821px) {
+  .modal.new-conversation { --modal-enter-from: none; }
+}
+
+.modal[data-state="closing"]::backdrop {
+  opacity: 0;
+  transition: opacity 130ms ease-in;
+}
+
+@starting-style {
+  .modal[data-state="open"]::backdrop {
+    opacity: 0;
+  }
+}

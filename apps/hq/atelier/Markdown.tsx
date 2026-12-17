@@ -1,4 +1,5 @@
-import { createContext, memo, useContext } from "react"
+import { CheckIcon, CopyIcon } from "@radix-ui/react-icons"
+import { createContext, memo, useContext, useEffect, useRef, useState, type ReactNode } from "react"
 import ReactMarkdown, { defaultUrlTransform, type Components } from "react-markdown"
 import rehypeHighlight from "rehype-highlight"
 import remarkGfm from "remark-gfm"
@@ -7,6 +8,7 @@ import { atelierAgentID, isDeltaThreadHref } from "./mentions"
 import "./highlight.css"
 
 const Source = createContext("")
+const CodeControls = createContext(false)
 export const AgentReference = createContext<{ has: (id: string) => boolean; open: (id: string) => void } | null>(null)
 
 // Register grammars once, not on every streaming update. Leave Mermaid's
@@ -19,6 +21,7 @@ const highlightPlugin = () => highlight
 // Keep this component stable when the rest of a streaming message changes.
 const CodeBlock: Components["pre"] = ({ node, children }) => {
   const source = useContext(Source)
+  const controls = useContext(CodeControls)
   const code = node?.children[0]
   const position = node?.position
   if (position && code?.type === "element" && code.tagName === "code" &&
@@ -33,7 +36,31 @@ const CodeBlock: Components["pre"] = ({ node, children }) => {
       return <MermaidDiagram key={text} text={text} />
     }
   }
-  return <pre>{children}</pre>
+  return controls ? <CopyableCode>{children}</CopyableCode> : <pre>{children}</pre>
+}
+
+function CopyableCode({ children }: { children: ReactNode }) {
+  const pre = useRef<HTMLPreElement>(null)
+  const timer = useRef<number>(undefined)
+  const [result, setResult] = useState<"copied" | "failed">()
+  useEffect(() => () => window.clearTimeout(timer.current), [])
+  const label = result === "copied" ? "Code copied" : result === "failed" ? "Copy failed, try again" : "Copy code"
+  return <div className="message-code">
+    <pre ref={pre}>{children}</pre>
+    <button type="button" className="icon-btn message-code-copy" aria-label={label} title={label} data-result={result}
+      onClick={async () => {
+        try {
+          await navigator.clipboard.writeText(pre.current?.textContent ?? "")
+          setResult("copied")
+        } catch {
+          setResult("failed")
+        }
+        window.clearTimeout(timer.current)
+        timer.current = window.setTimeout(() => setResult(undefined), 1500)
+      }}>
+      {result === "copied" ? <CheckIcon /> : <CopyIcon />}
+    </button>
+  </div>
 }
 
 /** Inline, non-interactive summary for buttons (never nest links in a button). */
@@ -58,14 +85,17 @@ const MessageLink: Components["a"] = ({ href, children }) => {
 }
 
 // No embedded HTML, remote image requests or arbitrary app commands.
-export const Markdown = memo(function Markdown({ text }: { text: string }) {
-  return <div className="markdown"><Source.Provider value={text}>
+export const Markdown = memo(function Markdown({ text, codeControls = false }: { text: string; codeControls?: boolean }) {
+  return <div className="markdown"><Source.Provider value={text}><CodeControls.Provider value={codeControls}>
     <ReactMarkdown skipHtml remarkPlugins={[remarkGfm]} rehypePlugins={[highlightPlugin]}
       urlTransform={(url, key) => key === "href" && isDeltaThreadHref(url) ? url : defaultUrlTransform(url)}
       components={{
       pre: CodeBlock,
+      table: ({ children }) => <div className="message-table" role="group" aria-label="Scrollable table" tabIndex={0}>
+        <table>{children}</table>
+      </div>,
       img: ({alt}) => <span>{alt}</span>,
       a: MessageLink,
     }}>{text}</ReactMarkdown>
-  </Source.Provider></div>
+  </CodeControls.Provider></Source.Provider></div>
 })

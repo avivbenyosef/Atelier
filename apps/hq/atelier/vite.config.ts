@@ -5,4 +5,5 @@ import { defineConfig } from "vite"
 export default defineConfig({
   root: "apps/hq/atelier",
   server: { host: "127.0.0.1", port: 7410, strictPort: true },
+  build: { assetsInlineLimit: 0 },
 })

@@ -1,0 +1,126 @@
+.composer { padding: 10px 24px 16px; display: grid; gap: 6px; max-width: 808px; width: 100%; margin-inline: auto; }
+.composer > textarea { width: 100%; resize: none; background: var(--panel); border: 1px solid var(--control-line); border-radius: var(--r-composer); padding: 10px 12px; }
+.composer > textarea:focus { border-color: var(--accent); }
+.composer-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.answer-hint { font-size: 13px; color: var(--accent); }
+.preview { max-height: 20vh; overflow: auto; }
+.preview summary { color: var(--muted); font-size: 12px; cursor: pointer; }
+.reply-preview { display: flex; gap: 8px; align-items: center; }
+.reply-preview .quote { flex: 1; }
+
+.live .composer { position: relative; padding-bottom: 24px; }
+.composer-status {
+  display: flex; align-items: center; flex-wrap: wrap; gap: 4px 10px;
+  margin: 0; padding-inline: 9px; font-size: 12px; color: var(--muted); overflow-wrap: anywhere;
+}
+.composer-status .btn { padding: 2px 6px; text-decoration: underline; }
+.composer-status .composer-state { min-width: 0; }
+
+.composer-surface {
+  display: flex; flex-direction: column; max-height: 60dvh;
+  min-width: 0; padding: 8px; border: 1px solid var(--line2); border-radius: var(--r-composer); background: var(--panel);
+  transition: border-color var(--t-fast) var(--ease-out);
+}
+.composer-surface:focus-within { border-color: color-mix(in srgb, var(--accent) 62%, var(--line2)); }
+.composer-context { position: relative; min-height: 0; overflow: auto; scrollbar-width: thin; }
+.composer-context:empty { display: none; }
+.composer-surface > .mention-compose { flex: none; }
+.composer-surface .mention-grow textarea {
+  width: 100%; min-height: calc(1lh + 12px); max-height: 40dvh; padding: 6px 8px; resize: none;
+  border: 0; border-radius: 0; outline: 0; background: transparent; line-height: 1.5;
+  field-sizing: content; overflow: auto;
+}
+.composer-surface .mention-tools { min-height: 34px; padding-top: 3px; }
+.composer-via { color: var(--muted); font-size: 12px; }
+.composer-actions { display: flex; flex: none; align-items: center; gap: 3px; margin-inline-start: auto; }
+.composer-actions .composer-cancel { padding-inline: 6px; font-size: 12px; }
+.icon-btn.composer-action {
+  position: relative; width: 34px; height: 34px; border-radius: var(--r-full);
+  font-size: 0; background: var(--raise); color: var(--muted);
+}
+.icon-btn.composer-action[data-action="send"]:not(:disabled, [aria-disabled="true"]) {
+  background: var(--accent); color: var(--accent-ink);
+}
+.icon-btn.composer-action[data-action="send"]:not(:disabled, [aria-disabled="true"]):hover { background: var(--accent-hover); }
+.icon-btn.composer-action[data-action="send"]:not(:disabled, [aria-disabled="true"]):active { background: var(--accent-press); }
+.icon-btn.composer-action[aria-disabled="true"], .conversation-create[aria-disabled="true"] { cursor: not-allowed; }
+.icon-btn.composer-action[data-action="stop"]:enabled {
+  color: var(--danger); background: color-mix(in srgb, var(--danger) 10%, var(--raise));
+}
+.icon-btn.composer-action[data-action="stop"]:enabled:hover { background: color-mix(in srgb, var(--danger) 18%, var(--raise)); }
+.composer-action svg {
+  position: absolute; width: 17px; height: 17px; transition: opacity var(--t-fast) var(--ease-out);
+}
+.composer-action[data-action="send"] .action-stop-icon,
+.composer-action[data-action="stop"] .action-send-icon { opacity: 0; }
+.copy-confirmed { color: var(--accent); animation: copy-confirmed var(--t-fast) var(--ease-out); }
+@keyframes copy-confirmed { from { opacity: .25; } }
+
+.composer-surface .reply-preview { margin: 0 4px; }
+.composer-panel {
+  display: grid; gap: 4px; margin: 0 5px 6px; padding: 8px 3px; border-bottom: 1px solid var(--line);
+  font-size: 13px; overflow-wrap: anywhere;
+}
+.composer-panel p { margin: 0; color: var(--muted); }
+.composer-panel-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; }
+.composer-panel-actions .btn { padding: 3px 8px; font-size: 12px; }
+.btn.stop { color: var(--danger); border-color: var(--danger); }
+.composer-link { display: inline-flex; align-items: center; gap: 4px; max-width: 100%; }
+.composer-link svg { flex: none; }
+.agent-brief { overflow-wrap: anywhere; min-width: 0; }
+.agent-brief pre {
+  white-space: pre-wrap; max-height: 28dvh; overflow: auto; padding: 12px; background: var(--bg);
+  border-radius: var(--r-control); font: 13px/1.5 var(--font-mono);
+}
+.session-briefing { padding: 2px 3px 3px; }
+.briefing-toggle { display: inline-flex; align-items: center; gap: 5px; padding-inline: 6px; font-size: 12px; }
+.briefing-toggle[aria-expanded="true"] svg { rotate: 180deg; }
+.briefing-content:not([hidden]) { padding: 0 3px 3px; animation: transcript-in var(--t-base) var(--ease-out); }
+.briefing-content pre { margin-block: 4px; }
+.briefing-content pre:focus-visible { outline-offset: -2px; }
+.atelier-dock:has(> .session-start) { padding-block-end: var(--dock-height); }
+.session-start { overflow-wrap: anywhere; }
+.session-start .profile-avatar { width: 42px; height: 42px; }
+.session-start-waiting { text-align: end; }
+.composer-status[role="alert"] { color: var(--warn); }
+.composer-surface .next { margin: 4px 4px 8px; }
+.composer-pickers { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; min-width: 0; }
+
+.new-conversation .modal-in { gap: 11px; }
+.new-conversation-heading { display: flex; align-items: center; justify-content: space-between; }
+.new-conversation .conversation-title, .new-conversation .conversation-message > label {
+  color: var(--muted); font-size: 12px;
+}
+.new-conversation .conversation-title input {
+  display: block; width: 100%; border: 0; background: transparent; color: var(--text);
+  padding: 0 0 2px; font-size: clamp(18px, 4.4vw, 23px); font-weight: 600; letter-spacing: -.025em;
+  border-radius: 3px;
+}
+.conversation-title input:not(:focus) { text-overflow: ellipsis; }
+.new-conversation .conversation-message > label { margin-bottom: 5px; }
+.new-conversation .composer-surface { background: var(--bg); }
+.new-conversation .conversation-hints { min-width: 0; overflow-wrap: anywhere; }
+.new-conversation .conversation-hints:not(:has(p)) { display: none; }
+.new-conversation .conversation-hints p { margin: 0 0 3px; padding-inline: 2px; }
+.btn.conversation-create { min-height: 34px; font-size: 12px; }
+.btn.conversation-create[aria-disabled="true"] { background: var(--raise); color: var(--muted); }
+
+@media (prefers-reduced-motion: no-preference) {
+  .composer-action svg {
+    transition: opacity var(--t-fast) var(--ease-out), scale var(--t-base) var(--ease-out), filter var(--t-fast) var(--ease-out);
+  }
+  .composer-action[data-action="send"] .action-stop-icon,
+  .composer-action[data-action="stop"] .action-send-icon { scale: .84; filter: blur(2px); }
+  .briefing-toggle svg { transition: rotate var(--t-fast) var(--ease-out); }
+}
+
+@media (max-width: 820px) {
+  .composer { padding-inline: 14px; }
+  .composer-row .hint { display: none; }
+  .live .composer { padding-bottom: 10px; }
+}
+@media (pointer: coarse) {
+  .composer-surface .mention-grow textarea { font-size: 16px; }
+  .icon-btn.composer-action { width: 44px; height: 44px; }
+  .composer-actions .composer-cancel, .btn.conversation-create, .briefing-toggle { min-height: 44px; }
+}

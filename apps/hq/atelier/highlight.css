@@ -1,24 +1,4 @@
 /* Only token spans receive colors. Unknown languages keep the plain code style. */
-.markdown pre {
-  --syntax-keyword: #d6abff;
-  --syntax-name: #90caff;
-  --syntax-string: #a2dbaa;
-  --syntax-value: #ffc68e;
-  --syntax-add: #8fe3ae;
-  --syntax-delete: #ff9f9b;
-}
-
-@media (prefers-color-scheme: light) {
-  .markdown pre {
-    --syntax-keyword: #7835a1;
-    --syntax-name: #155899;
-    --syntax-string: #246736;
-    --syntax-value: #964407;
-    --syntax-add: #126738;
-    --syntax-delete: #ab2a32;
-  }
-}
-
 .markdown .hljs :is(.hljs-comment, .hljs-quote) { color: var(--muted); font-style: italic; }
 .markdown .hljs :is(.hljs-keyword, .hljs-selector-tag, .hljs-meta, .hljs-operator) { color: var(--syntax-keyword); }
 .markdown .hljs :is(.hljs-title, .hljs-name, .hljs-type, .hljs-built_in, .hljs-section, .hljs-attr) { color: var(--syntax-name); }
@@ -26,3 +6,37 @@
 .markdown .hljs :is(.hljs-number, .hljs-literal, .hljs-attribute, .hljs-variable, .hljs-property) { color: var(--syntax-value); }
 .markdown .hljs .hljs-addition { color: var(--syntax-add); }
 .markdown .hljs .hljs-deletion { color: var(--syntax-delete); }
+
+.message-code {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  margin-block: .6em;
+  min-width: 0;
+  padding-inline-end: 4px;
+  background: var(--panel);
+  border-radius: var(--r-control);
+}
+.markdown .message-code > pre {
+  margin: 0;
+  padding: 12px;
+  background: transparent;
+  overscroll-behavior-x: contain;
+}
+.markdown .message-code > pre > code { background: none; }
+.message-code .message-code-copy {
+  align-self: start;
+  margin-top: 4px;
+  color: var(--muted);
+  opacity: 0;
+  transition: opacity var(--t-fast) var(--ease-out), color var(--t-fast) var(--ease-out);
+}
+.message-code:hover .message-code-copy,
+.message-code:focus-within .message-code-copy,
+.message-code-copy[data-result] {
+  opacity: 1;
+}
+.message-code-copy[data-result="copied"] { color: var(--accent); }
+.message-code-copy[data-result="failed"] { color: var(--warn); }
+@media (hover: none) {
+  .message-code .message-code-copy { opacity: 1; }
+}
