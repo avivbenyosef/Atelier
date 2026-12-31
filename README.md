@@ -8,6 +8,8 @@ Atelier was an **experiment** in creating a more conversational workspace for
 Delta. The idea was to start with a question, work through it with one agent,
 and bring in others as the work evolved.
 
+![Atelier’s offline prototype: a team investigates slow checkout and Atlas suggests comparing three fixes](Assets/atelier-prototype.png)
+
 **The live app sends real messages to Delta.** Sending a prompt can start a
 billable turn. To explore the design without contacting Delta, use the offline
 prototype.
