@@ -80,7 +80,7 @@ not the identity of the underlying model.
 5. Start a disposable turn, observe streaming text and tool status, then
    explicitly stop it. Verify the destination is idle in Delta.
 
-Use fixtures for routine tests. Keep [offline checks](README.md#test-commands)
+Use fixtures for routine tests. Keep [offline checks](GUIDE.md#test-commands)
 independent of live Delta accounts. Live writes require separate approval;
 `npm run test:live` is read-only and cannot certify this release.
 

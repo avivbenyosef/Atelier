@@ -15,7 +15,7 @@ two simulated identities, audience checks, consultation, skill flags and
 undo. This fixture is independent of chat. The user confirmed that a manual
 fork retained Claude Agent and its model. Automated provisioning across
 repositories, runtime isolation and sender verification still require live
-checks. [Private memory](README.md#try-private-memory) is handled by Atelier,
+checks. [Private memory](GUIDE.md#try-private-memory) is handled by Atelier,
 not injected into Delta. Skill provisioning is disabled.
 
 Use synthetic data and offline fixtures first. Live experiments need
