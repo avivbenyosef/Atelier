@@ -5,7 +5,10 @@
 <h1 align="center">Atelier</h1>
 
 Atelier was an **experiment** in creating a more conversational workspace for
-Delta. The idea was to start with a question, work through it with one agent,
+[Delta](https://delta.dev/), a multiplayer environment from the makers of Zed for
+coding with agents and reviewing what they build. Atelier is a separate interface
+on top of it: Delta runs the agents and keeps the conversations, and Atelier talks
+to it through the [Delta CLI](https://delta.dev/cli). The idea was to start with a question, work through it with one agent,
 and bring in others as the work evolved.
 
 ![Atelier’s offline prototype: a team investigates slow checkout and Atlas suggests comparing three fixes](Assets/atelier-prototype.png)
